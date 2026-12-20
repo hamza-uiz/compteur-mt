@@ -8,8 +8,10 @@ const engine = js.split("/* ================= rendu")[0];
 const vm = require("vm");
 const sandbox = { console };
 vm.createContext(sandbox);
-vm.runInContext(engine + "\n;globalThis.__export = { computeAll, S };", sandbox);
-const { computeAll, S } = sandbox.__export;
+vm.runInContext(engine + "\n;globalThis.__export = { computeAll, S, xyzMonths };", sandbox);
+const { computeAll, S, xyzMonths } = sandbox.__export;
+// L'application démarre vide : le test charge explicitement le cas de référence XYZ.
+S.months = xyzMonths();
 
 let fails = 0;
 function check(name, got, want, tol = 0.5) {
