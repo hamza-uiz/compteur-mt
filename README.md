@@ -13,6 +13,9 @@ Projet réalisé dans le cadre du module Efficacité Énergétique (EST Agadir, 
 - Importer une facture : fichier Excel `.xlsx`, CSV, collage depuis Excel, ou projet JSON.
 - Tout est modifiable : prix, prime fixe, seuil cos φ (0,8 ou 0,9), bonification, TVA,
   relevés mensuels, objectif de compensation, puissance testée, migration horaire.
+- Vue **Recommandations** : actions classées par gain annuel, avec investissement
+  estimé (prix batterie en DH/kVAr modifiable), délai de retour et étapes concrètes.
+  La recommandation n°1 est mise en avant dès l'Aperçu.
 
 ## Modèle de calcul
 
