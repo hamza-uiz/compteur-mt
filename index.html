@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compteur MT — Analyse de facture moyenne tension</title>
+<style>
+:root{
+  --ink:#10161d; --ink2:#1b242f; --paper:#f7f5f0; --card:#fffdf8; --line:#ddd6c9; --line2:#c9c0ae;
+  --txt:#1a222c; --dim:#6b7280; --amber:#e07b24; --teal:#0f6f7a; --red:#c2410c; --green:#1d7a44;
+  --redbg:#fdf0e9; --greenbg:#edf7f0; --amberbg:#fdf6e9;
+  --font:"Segoe UI","Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--paper);color:var(--txt);font-family:var(--font);font-size:15.5px;line-height:1.55}
+.num{font-variant-numeric:tabular-nums}
+button{font:inherit;font-size:14.5px;background:transparent;border:1.5px solid var(--ink);padding:6px 13px;cursor:pointer;border-radius:3px;color:var(--ink)}
+button:hover{background:var(--ink);color:var(--paper)}
+button.primary{background:var(--amber);border-color:var(--amber);color:#fff;font-weight:700}
+button.primary:hover{background:#c9661a}
+button.on{background:var(--ink);color:var(--paper)}
+input,select{font:inherit;font-size:15px;border:1.5px solid var(--line2);border-radius:3px;padding:7px 9px;background:#fff;color:var(--txt)}
+input:focus,select:focus{outline:2px solid var(--teal);border-color:var(--teal)}
+h1{font-size:21px;margin:0;letter-spacing:.01em} h2{font-size:16.5px;margin:0} h3{font-size:15px;margin:0}
+p{margin:0 0 10px}
+.small{font-size:13px;color:var(--dim)}
+
+/* ===== coque : barre latérale + contenu ===== */
+.shell{display:flex;min-height:100vh}
+.side{width:238px;flex:0 0 238px;background:var(--ink);color:#e8e2d4;display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.side-brand{padding:20px 18px 14px;border-bottom:1px solid #2a333f}
+.side-brand .mark{display:inline-block;border:2px solid var(--amber);color:var(--amber);font-weight:800;padding:3px 8px;font-size:15px;letter-spacing:.06em}
+.side-brand h1{color:#fff;margin-top:10px}
+.side-brand p{color:#9aa3ad;font-size:12.5px;margin:3px 0 0;line-height:1.5}
+.side nav{display:flex;flex-direction:column;padding:10px 0}
+.side nav button{border:none;border-radius:0;text-align:left;color:#cfd6dd;padding:11px 18px;display:flex;gap:12px;align-items:baseline;font-size:15px}
+.side nav button:hover{background:var(--ink2);color:#fff}
+.side nav button.on{background:var(--ink2);color:#fff;box-shadow:inset 3px 0 0 var(--amber);font-weight:700}
+.side nav .no{font-size:11.5px;color:var(--amber);font-weight:700;min-width:16px}
+.side-foot{margin-top:auto;padding:16px 18px;border-top:1px solid #2a333f;display:flex;flex-direction:column;gap:8px}
+.side-foot button{border-color:#3a4552;color:#e8e2d4;text-align:left}
+.side-foot button:hover{background:#e8e2d4;color:var(--ink)}
+.side-foot button.primary{border-color:var(--amber);color:#fff}
+.side-foot .site{font-size:12px;color:#9aa3ad;line-height:1.5}
+
+.main{flex:1;min-width:0;padding:22px 26px 40px;max-width:1180px}
+.page-head{border-bottom:3px solid var(--ink);padding-bottom:12px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.page-head h2{font-size:23px}
+.page-head p{color:var(--dim);margin:3px 0 0;font-size:14px}
+.page-head .head-kpis{display:flex;gap:22px}
+.page-head .hk{text-align:right}
+.page-head .hk .v{font-size:20px;font-weight:800}
+.page-head .hk .l{font-size:11.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+
+.view{display:none}.view.on{display:block}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:1000px){.grid2{grid-template-columns:1fr}.shell{flex-direction:column}.side{width:auto;flex:none;height:auto;position:static}.side nav{flex-direction:row;flex-wrap:wrap}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:16px 18px;margin-bottom:16px}
+.card>h2{font-size:15px;text-transform:uppercase;letter-spacing:.07em;color:var(--teal);border-bottom:1.5px solid var(--line);padding-bottom:8px;margin-bottom:12px}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0;border:1.5px solid var(--ink);background:var(--card);margin-bottom:16px}
+.kpi{padding:13px 16px;border-right:1px solid var(--line)}
+.kpi:last-child{border-right:none}
+.kpi .lbl{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}
+.kpi .val{font-size:26px;font-weight:800;margin-top:2px}
+.kpi .val small{font-size:13px;color:var(--dim);font-weight:400}
+.kpi .note{font-size:12.5px;color:var(--dim)}
+.kpi.good .val{color:var(--green)} .kpi.bad .val{color:var(--red)} .kpi.warn .val{color:var(--amber)}
+
+.scn{border:1px solid var(--line);border-radius:4px;padding:12px 14px;margin-bottom:10px;background:#fff}
+.scn.best{border-color:var(--green);background:var(--greenbg);box-shadow:inset 3px 0 0 var(--green)}
+.scn-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.scn-name{font-weight:700;font-size:15.5px}
+.scn-gain{font-size:20px;font-weight:800;color:var(--green);white-space:nowrap}
+.scn-bar{height:7px;background:#ece7db;margin:9px 0 7px}
+.scn-bar i{display:block;height:100%;background:var(--green)}
+.scn-detail{color:var(--dim);font-size:13.5px}
+
+.alert{border-left:4px solid var(--red);background:var(--redbg);padding:10px 13px;margin-bottom:9px;font-size:14px}
+.alert.ok{border-color:var(--green);background:var(--greenbg)}
+.alert.warn{border-color:var(--amber);background:var(--amberbg)}
+
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:right;padding:8px;border-bottom:2.5px solid var(--ink);white-space:nowrap;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}
+th:first-child{text-align:left}
+td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+td:first-child{text-align:left}
+tr.over td{background:var(--redbg)} tr.over td.pa{color:var(--red);font-weight:700}
+tr.sel td{background:#e9f1f2}
+tfoot td{border-top:2.5px solid var(--ink);font-weight:700}
+.tbl{overflow-x:auto}
+table.edit input{width:100px;padding:5px 7px}
+table.heat td{cursor:pointer}
+table.heat td.best{outline:3px solid var(--green);font-weight:700}
+table.heat td:hover{outline:2px solid var(--amber)}
+
+.controls{display:flex;flex-wrap:wrap;gap:22px}
+.controls label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+.controls .row{display:flex;gap:10px;align-items:center}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:14px 20px}
+.form-grid label{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600}
+.form-grid label span{font-weight:400;color:var(--dim);font-size:12.5px}
+.kv{display:flex;justify-content:space-between;border-bottom:1px dotted var(--line2);padding:7px 0;font-size:14.5px}
+.kv b{font-variant-numeric:tabular-nums}
+.kv .bad{color:var(--red)} .kv .good{color:var(--green)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chips button{padding:5px 11px;font-size:13.5px}
+.chips button.over{border-color:var(--red);color:var(--red)}
+canvas.chart{width:100%;display:block}
+.chart-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.chart-tabs button.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+.drop{border:2px dashed var(--teal);border-radius:4px;padding:24px;text-align:center;background:#eef4f4;font-size:15.5px}
+.drop.drag{background:#dcebeb}
+textarea{width:100%;min-height:110px;font-family:Consolas,monospace;font-size:13px;border:1.5px solid var(--line2);border-radius:3px;padding:10px}
+.step{background:#eef4f4;border:1px solid var(--line);border-radius:3px;padding:9px 13px;margin:8px 0;font-size:15px}
+.rep-line{display:flex;justify-content:space-between;border-bottom:1px dotted var(--line2);padding:7px 0;font-size:15px}
+footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid var(--line);max-width:1180px}
+@media print{.side,.no-print{display:none!important}.view{display:none!important}#view-rapport{display:block!important}body{background:#fff}.card{border:none}.main{padding:0}}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+  <div class="side-brand">
+    <span class="mark">MT</span>
+    <h1>Compteur MT</h1>
+    <p>Analyse et optimisation de facture moyenne tension</p>
+  </div>
+  <nav id="main-tabs">
+    <button data-view="apercu" class="on"><span class="no">01</span>Aperçu</button>
+    <button data-view="facture"><span class="no">02</span>Facture</button>
+    <button data-view="optimisation"><span class="no">03</span>Optimisation</button>
+    <button data-view="compensation"><span class="no">04</span>Compensation</button>
+    <button data-view="donnees"><span class="no">05</span>Données et contrat</button>
+    <button data-view="rapport"><span class="no">06</span>Rapport</button>
+  </nav>
+  <div class="side-foot">
+    <button class="primary" id="btn-import">Importer des données</button>
+    <button id="btn-save-project">Enregistrer le projet</button>
+    <button id="btn-print">Imprimer le rapport</button>
+    <div class="site" id="side-site"></div>
+  </div>
+</aside>
+<div class="main">
+  <div class="page-head">
+    <div><h2 id="page-title">Aperçu</h2><p id="page-sub">Décisions classées par gain, alertes et simulation</p></div>
+    <div class="head-kpis" id="head-kpis"></div>
+  </div>
+
+
+  <!-- APERÇU -->
+  <section class="view on" id="view-apercu">
+    <div class="kpis" id="kpis"></div>
+        <div class="card"><h2>Paramètres de simulation</h2>
+          <div class="controls">
+            <label>Puissance souscrite testée (kVA)<span class="row">
+              <input type="number" id="ps-num" min="50" max="10000" step="1" style="width:130px;font-size:18px;font-weight:700"></span></label>
+            <label>Facteur de puissance cible<span class="row">
+              <input type="number" id="target-num" min="0.10" max="0.999" step="0.01" style="width:130px;font-size:18px;font-weight:700"></span>
+              <span class="small" id="target-note"></span></label>
+            <label>Pointe déplacée vers la nuit (%)<span class="row">
+              <input type="number" id="mig-num" min="0" max="100" step="1" style="width:130px;font-size:18px;font-weight:700"></span></label>
+            <label>Seuil cos φ du contrat<span class="row">
+              <select id="seuil-sel" style="width:130px;font-size:18px;font-weight:700">
+                <option value="0.8">0,8</option><option value="0.9">0,9</option>
+              </select></span></label>
+            <label>Bonification au-dessus du seuil<span class="row">
+              <input type="checkbox" id="bonif-chk" style="width:22px;height:22px"> <span style="font-weight:400">activée</span></span></label>
+          </div>
+          <p class="small">Tous les écrans se recalculent immédiatement. Les paramètres du contrat (prix, TVA, seuil, bonification) se modifient dans « Données et contrat ».</p>
+        </div>
+    <div class="grid2">
+      <div class="card"><h2>Scénarios, classés par gain annuel</h2><div id="scenarios"></div></div>
+      <div>
+        <div class="card"><h2>Points d'attention</h2><div id="alerts"></div></div>
+        <div class="card"><h2>Composition de la facture annuelle</h2>
+          <div style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+            <canvas class="chart" id="ch-donut" height="220" style="width:280px;flex:0 0 280px"></canvas>
+            <div id="donut-legend" style="font-size:15px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FACTURE -->
+  <section class="view" id="view-facture">
+    <div class="card"><h2>Facture reconstituée, mois par mois</h2>
+      <p class="small">Les lignes en rouge dépassent la puissance souscrite : le dépassement est facturé à 150 %. Cliquez un mois pour l'inspecter.</p>
+      <div class="tbl"><table id="ledger">
+        <thead><tr><th>Mois</th><th>Énergie (kWh)</th><th>cos φ</th><th>PA (kVA)</th><th>RC (DH)</th><th>RP (DH)</th><th>RDPS (DH)</th><th>Majoration (DH)</th><th>TTC (DH)</th><th>Prix moyen</th></tr></thead>
+        <tbody></tbody><tfoot></tfoot></table></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>Inspecteur du mois</h2>
+        <div class="chips" id="chips"></div>
+        <div id="inspector"></div>
+      </div>
+      <div class="card"><h2>Triangle des puissances du mois</h2>
+        <canvas class="chart" id="tri" height="210"></canvas>
+        <p class="small" id="tri-note"></p>
+      </div>
+    </div>
+    <div class="card"><h2>Graphiques</h2>
+      <div class="chart-tabs" id="chart-tabs">
+        <button data-chart="pa" class="on">PA face à la PS</button>
+        <button data-chart="cos">Facteur de puissance</button>
+        <button data-chart="energy">Énergie par poste</button>
+        <button data-chart="ttc">Facture mensuelle TTC</button>
+        <button data-chart="prix">Prix moyen mensuel</button>
+        <button data-chart="cumul">Cumul annuel TTC</button>
+      </div>
+      <canvas class="chart" id="chart" height="280"></canvas>
+      <p class="small" id="chart-note"></p>
+    </div>
+  </section>
+
+  <!-- OPTIMISATION -->
+  <section class="view" id="view-optimisation">
+    <div class="card"><h2>Puissance souscrite optimale</h2>
+      <p>Le coût de puissance combine la prime fixe sur la PS et les dépassements facturés à 150 %. La courbe balaye toutes les PS possibles ; la bande colorée est la zone d'optimum plat, où le coût est minimal et identique.</p>
+      <canvas class="chart" id="chart-ps" height="300"></canvas>
+      <div class="kpis" id="ps-kpis" style="margin-top:14px"></div>
+    </div>
+    <div class="card"><h2>Coût annuel de puissance par scénario</h2>
+      <canvas class="chart" id="ch-scn" height="230"></canvas>
+      <p class="small">Coût annuel lié à la puissance (prime + dépassements + majoration) dans chaque scénario. Le plus bas est le meilleur.</p>
+    </div>
+    <div class="card"><h2>Sensibilité : gain annuel selon la PS et le cos φ cible</h2>
+      <p class="small">Chaque cellule est le gain annuel en dirhams par rapport au coût de puissance actuel, compensation comprise. Cliquez une cellule pour l'appliquer.</p>
+      <div class="tbl"><table class="heat" id="heat"></table></div>
+    </div>
+  </section>
+
+  <!-- COMPENSATION -->
+  <section class="view" id="view-compensation">
+    <div class="grid2">
+      <div class="card"><h2>Énergie réactive à compenser par mois</h2>
+        <canvas class="chart" id="chart-qc" height="260"></canvas>
+        <h3 style="margin:16px 0 8px">Facteur de puissance : avant et après compensation</h3>
+        <canvas class="chart" id="ch-cos2" height="230"></canvas>
+        <p class="small">Ligne foncée : cos φ actuel. Ligne verte : après compensation à l'objectif. Tirets orange : seuil du contrat.</p>
+        <p class="small" id="qc-note"></p>
+      </div>
+      <div class="card"><h2>Dimensionnement de la batterie</h2><div id="battery"></div></div>
+    </div>
+    <div class="card"><h2>Après compensation</h2><div class="kpis" id="comp-kpis"></div></div>
+  </section>
+
+  <!-- DONNÉES -->
+  <section class="view" id="view-donnees">
+    <div class="card"><h2>Importer une facture</h2>
+      <div class="drop" id="drop">
+        <p><b>Glissez un fichier Excel (.xlsx), CSV ou un projet JSON ici</b>, ou</p>
+        <button class="primary" id="btn-file">Choisir un fichier</button>
+        <input type="file" id="file-input" accept=".csv,.txt,.json,.xlsx" hidden>
+        <p class="small" style="margin-top:10px">Excel accepté : première feuille, une ligne par mois, colonnes dans cet ordre (l'en-tête est ignoré automatiquement) :<br>
+        <span class="num">Mois ; HP ; HPL ; HC ; Q ; IM ; cos φ facture (optionnel)</span><br>
+        Séparateurs acceptés : point-virgule, virgule ou tabulation. Vous pouvez aussi coller des cellules copiées depuis Excel ci-dessous.</p>
+      </div>
+      <p style="margin-top:14px"><b>Coller depuis Excel :</b></p>
+      <textarea id="paste-box" placeholder="Collez ici 12 lignes copiées depuis Excel (HP, HPL, HC, Q, IM, cos φ)…"></textarea>
+      <p style="margin-top:10px"><button id="btn-paste">Importer le collage</button>
+      <button id="btn-template">Télécharger le modèle CSV</button>
+      <button id="btn-demo">Recharger l'exemple XYZ 2011</button></p>
+      <p class="small" id="import-msg"></p>
+    </div>
+
+    <div class="card"><h2>Relevés mensuels</h2>
+      <p class="small">HP, HPL, HC en kWh · Q en kVArh · IM en kW (puissance maximale du mois) · cos φ facture : celui imprimé sur la facture, laissez vide pour le calculer depuis Q et P.</p>
+      <div class="tbl"><table class="edit" id="data-table">
+        <thead><tr><th>Mois</th><th>HP (kWh)</th><th>HPL (kWh)</th><th>HC (kWh)</th><th>Q (kVArh)</th><th>IM (kW)</th><th>cos φ facture</th></tr></thead>
+        <tbody></tbody></table></div>
+    </div>
+
+    <div class="card"><h2>Contrat et tarifs — tout est modifiable</h2>
+      <div class="form-grid" id="contract-form"></div>
+      <p class="small" style="margin-top:12px">Seuil 0,8 : régime MT général, majoration sous le seuil. Seuil 0,9 avec bonification : majoration sous 0,9 et remise au-dessus, selon la formule du cours. Cochez la bonification seulement si le contrat la prévoit.</p>
+    </div>
+
+    <div class="card"><h2>Exporter</h2>
+      <p>
+        <button id="btn-csv">Facture détaillée (CSV)</button>
+        <button id="btn-json">Projet complet (JSON)</button>
+        <button id="btn-print2">Rapport imprimable</button>
+      </p>
+      <p class="small">Le projet JSON contient les données et le contrat : réimportez-le ici ou envoyez-le à un collègue, l'analyse se rouvre à l'identique.</p>
+    </div>
+  </section>
+
+  <!-- RAPPORT -->
+  <section class="view" id="view-rapport">
+    <div class="card"><div id="report"></div></div>
+  </section>
+</div></div>
+
+<footer>
+  RC = Σ prix × consommation · RP = Pf/12 × PS · RDPS = 1,5 × Pf/12 × (PA − PS) · Majoration = 2 × (seuil − cos φ) × base · PA = IM / cos φ · Batterie : Qc = P × (tan φ1 − tan φ2), dimensionnée sur le mois de Qc maximal
+</footer>
+
+<script>
+"use strict";
+/* ================= moteur de calcul (vérifié sur XYZ 2011) ================= */
+const MOIS=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+function monthCalc(m){
+  const p=m.hp+m.hpl+m.hc;
+  const tan=p?m.q/p:0;
+  const cosCalc=1/Math.sqrt(1+tan*tan);
+  const cosF=(m.cos_f!==null&&m.cos_f!==""&&!isNaN(m.cos_f))?+m.cos_f:Math.round(cosCalc*1000)/1000;
+  const pa=cosF?m.im/cosF:0;
+  return {p,tan,cosCalc,cosF,pa};
+}
+function billMonth(m,c,ps){
+  const mc=monthCalc(m);
+  const rc=m.hp*c.price_hp+m.hpl*c.price_hpl+m.hc*c.price_hc;
+  const rp=c.pf/12*ps;
+  const taxee=Math.max(ps,Math.round(mc.pa));
+  const rdps=taxee>ps?1.5*c.pf/12*(taxee-ps):0;
+  const base=rc+rp+rdps;
+  let maj=0;
+  if(mc.cosF<c.seuil)maj=2*(c.seuil-mc.cosF)*base;
+  else if(c.bonification&&mc.cosF>c.seuil)maj=-2*(mc.cosF-c.seuil)*base;
+  const ht=base+maj+c.entretien+c.location;
+  const tva=(base+maj)*c.tva_energy+c.entretien*c.tva_entretien+c.location*c.tva_location;
+  return {rc,rp,rdps,maj,ht,tva,ttc:ht+tva,taxee,...mc};
+}
+function powerCost(months,c,ps,paList){
+  let cost=ps*c.pf;
+  months.forEach((m,i)=>{const pa=paList?paList[i]:monthCalc(m).pa;
+    const taxee=Math.max(ps,Math.round(pa));
+    if(taxee>ps)cost+=1.5*c.pf/12*(taxee-ps);});
+  return cost;
+}
+function optimalPS(months,c,paList,preferred){
+  const pas=months.map((m,i)=>paList?paList[i]:monthCalc(m).pa);
+  const hi=Math.ceil(Math.max(...pas))+50;
+  let best=Infinity,zone=[],curve=[];
+  for(let ps=50;ps<=hi;ps++){const v=powerCost(months,c,ps,pas);curve.push([ps,Math.round(v)]);
+    if(v<best-0.01){best=v;zone=[ps];}else if(Math.abs(v-best)<0.01)zone.push(ps);}
+  const rep=(preferred&&zone.includes(preferred))?preferred:zone[0];
+  return {rep,best,zone:[zone[0],zone[zone.length-1]],curve};
+}
+function compensate(months,target){
+  const tanT=Math.tan(Math.acos(target));
+  const qc=[],paAfter=[];
+  months.forEach(m=>{const mc=monthCalc(m);
+    const q=Math.max(0,m.q-mc.p*tanT);qc.push(q);
+    paAfter.push(q===0?mc.pa:m.im/target);});
+  return {qc,paAfter};
+}
+function computeAll(S){
+  const c=S.contract,months=S.months;
+  const bills=months.map(m=>billMonth(m,c,S.ps));
+  const tot={rc:0,rp:0,rdps:0,maj:0,ht:0,tva:0,ttc:0};
+  bills.forEach(b=>{for(const k in tot)tot[k]+=b[k];});
+  const rows=months.map((m,i)=>({i,name:MOIS[i],...m,...bills[i],
+    depassement:Math.max(0,bills[i].taxee-S.ps),
+    prix:bills[i].p?bills[i].ttc/bills[i].p:0}));
+  const totalP=rows.reduce((s,r)=>s+r.p,0),totalQ=months.reduce((s,m)=>s+m.q,0);
+  const cosYear=totalP?1/Math.sqrt(1+(totalQ/totalP)**2):0;
+  const curCost=powerCost(months,c,S.ps);
+  const opt=optimalPS(months,c,null,764);
+  const comp=compensate(months,S.target);
+  const optC=optimalPS(months,c,comp.paAfter,748);
+  let imax=0;comp.qc.forEach((q,i)=>{if(q>comp.qc[imax])imax=i;});
+  const hours=months[imax].im?rows[imax].p/months[imax].im:0;
+  const kvar=hours?comp.qc[imax]/hours:0;
+  const gradin=kvar?Math.ceil(kvar/25)*25:0;
+  const migGain=months.reduce((s,m)=>s+m.hp,0)*S.migration*(c.price_hp-c.price_hc);
+  const compOnlyGain=curCost-powerCost(months,c,S.ps,comp.paAfter);
+  const decisions=[
+    {key:"comp_ps",gain:curCost-optC.best},
+    {key:"ps_only",gain:curCost-opt.best},
+    {key:"migration",gain:migGain},
+    {key:"comp_only",gain:compOnlyGain}
+  ].sort((a,b)=>b.gain-a.gain);
+  const curveStep=Math.max(1,Math.floor(opt.curve.length/220));
+  return {rows,tot,totalP,totalQ,cosYear,prixMoyen:totalP?tot.ttc/totalP:0,
+    shares:{rc:tot.ht?100*tot.rc/tot.ht:0,rp:tot.ht?100*tot.rp/tot.ht:0,rdps:tot.ht?100*tot.rdps/tot.ht:0},
+    curCost,opt,optC,comp,battery:{month:imax,qc:comp.qc[imax],hours,kvar,gradin},
+    migGain,decisions,curve:opt.curve.filter((_,i)=>i%curveStep===0)};
+}
+function gridCalc(S){
+  const base=powerCost(S.months,S.contract,S.contract.ps);
+  const targets=[0.90,0.93,0.95,0.97,0.99];
+  const psValues=[600,650,700,748,764,800,850,900,1000,1100];
+  const cells=targets.map(tg=>{const cp=compensate(S.months,tg);
+    return psValues.map(ps=>Math.round(base-powerCost(S.months,S.contract,ps,cp.paAfter)));});
+  return {targets,psValues,cells};
+}
+
+/* ================= état ================= */
+const XYZ=[[9275,22028,9329,8024,542,0.981],[28620,59238,10807,53671,1119,0.878],
+[44868,79762,25140,64616,1155,0.918],[18335,68299,9052,19967,976,0.978],
+[11854,50786,9379,12530,979,0.985],[5588,22361,7595,1033,746,0.999],
+[8259,33476,8085,6656,701,0.991],[5389,25346,9618,4916,726,0.992],
+[15129,40753,7395,13840,940,0.976],[10204,24196,8760,5989,798,0.99],
+[18166,38495,11005,15303,1006,0.975],[24976,64494,10478,35120,1098,0.943]];
+function xyzMonths(){return XYZ.map(a=>({hp:a[0],hpl:a[1],hc:a[2],q:a[3],im:a[4],cos_f:a[5]}));}
+let S={site:"Société XYZ — 2011 (exemple)",ps:1100,target:0.99,migration:0.10,
+  contract:{ps:1100,pf:334.57,price_hp:1.07588,price_hpl:0.70623,price_hc:0.45957,
+    seuil:0.8,bonification:false,entretien:203,location:397,
+    tva_energy:0.14,tva_entretien:0.20,tva_location:0.07},
+  months:xyzMonths()};
+let D=null,G=null,selMonth=2,chartTab="pa";
+const $=s=>document.querySelector(s);
+const fmt=x=>Number(x).toLocaleString("fr-FR",{maximumFractionDigits:2});
+const fmt0=x=>Number(x).toLocaleString("fr-FR",{maximumFractionDigits:0});
+
+/* ================= rendu ================= */
+function kpi(lbl,val,unit,note,cls){
+  return '<div class="kpi '+(cls||"")+'"><div class="lbl">'+lbl+'</div><div class="val">'+val+' <small>'+(unit||"")+'</small></div>'+(note?'<div class="note">'+note+'</div>':"")+'</div>';
+}
+function render(){
+  D=computeAll(S);G=gridCalc(S);
+  const d=D,c=S.contract;
+  $("#side-site").textContent=S.site;
+  $("#head-kpis").innerHTML='<div class="hk"><div class="v">'+fmt0(d.tot.ttc)+'</div><div class="l">TTC annuel (DH)</div></div><div class="hk"><div class="v" style="color:var(--green)">+'+fmt0(d.decisions[0].gain)+'</div><div class="l">Gain maximal / an</div></div><div class="hk"><div class="v">'+d.optC.rep+'</div><div class="l">PS optimale (kVA)</div></div>';
+  const setNum=(id,v)=>{const el=$(id);if(document.activeElement!==el)el.value=v;};
+  setNum("#ps-num",S.ps);
+  setNum("#target-num",S.target.toFixed(2));
+  setNum("#mig-num",Math.round(S.migration*100));
+  $("#seuil-sel").value=String(S.contract.seuil);
+  $("#bonif-chk").checked=!!S.contract.bonification;
+
+  const nbOver=d.rows.filter(r=>r.depassement>0).length;
+  const minCos=Math.min(...d.rows.map(r=>r.cosF));
+  const tn=$("#target-note");
+  if(S.target<=minCos)tn.innerHTML="Objectif déjà dépassé : votre cos φ mensuel le plus bas est "+minCos.toFixed(3).replace(".",",")+". Aucune batterie n'est nécessaire pour un objectif de "+S.target.toFixed(2).replace(".",",")+" — choisissez un objectif supérieur pour voir l'effet.";
+  else if(S.target<=d.cosYear)tn.innerHTML="Objectif proche de l'actuel (cos φ annuel "+d.cosYear.toFixed(3).replace(".",",")+") : seuls les mois sous l'objectif sont compensés.";
+  else tn.textContent="cos φ annuel actuel : "+d.cosYear.toFixed(3).replace(".",",")+". L'objectif relève les mois en dessous.";
+  $("#kpis").innerHTML=
+    kpi("Facture annuelle TTC",fmt(d.tot.ttc),"DH",fmt0(d.totalP)+" kWh consommés")+
+    kpi("Prix moyen du kWh",d.prixMoyen.toFixed(4),"DH/kWh","TTC divisé par l'énergie totale")+
+    kpi("Facteur de puissance annuel",d.cosYear.toFixed(3),"","seuil du contrat : "+c.seuil.toString().replace(".",","),d.cosYear<c.seuil?"bad":"good")+
+    kpi("Gain maximal identifié",fmt0(d.decisions[0].gain),"DH/an","compensation + PS à "+d.optC.rep+" kVA","good")+
+    kpi("Mois en dépassement",nbOver,"","facturés à 150 %",nbOver?"bad":"good");
+
+  const names={comp_ps:"Compensation + PS optimale",ps_only:"PS optimale seule",migration:"Déplacement de la pointe vers la nuit",comp_only:"Compensation seule, PS inchangée"};
+  const dets={comp_ps:"Batterie de "+d.battery.gradin+" kVAr dimensionnée sur "+d.rows[d.battery.month].name+", puis PS ramenée de "+c.ps+" à "+d.optC.rep+" kVA.",
+    ps_only:"PS de "+c.ps+" à "+d.opt.rep+" kVA, sans investissement. Toute valeur entre "+d.opt.zone[0]+" et "+d.opt.zone[1]+" kVA coûte le même minimum.",
+    migration:Math.round(S.migration*100)+" % de l'énergie de pointe déplacée vers les heures creuses, consommation totale inchangée.",
+    comp_only:"Batterie de "+d.battery.gradin+" kVAr ; la PS reste à "+c.ps+" kVA. Le gain vient des dépassements évités."};
+  const mx=Math.max(...d.decisions.map(x=>x.gain),1);
+  $("#scenarios").innerHTML=d.decisions.map((s,i)=>
+    '<div class="scn'+(i===0?" best":"")+'"><div class="scn-top"><span class="scn-name">'+(i+1)+". "+names[s.key]+'</span><span class="scn-gain">+'+fmt0(s.gain)+' DH/an</span></div>'+
+    '<div class="scn-bar"><i style="width:'+Math.max(0,100*s.gain/mx)+'%"></i></div><div class="scn-detail">'+dets[s.key]+'</div></div>').join("");
+
+  let al="";
+  d.rows.filter(r=>r.depassement>0).forEach(r=>{al+='<div class="alert"><b>'+r.name+'</b> : PA de '+fmt(r.pa)+' kVA pour une PS de '+c.ps+' kVA. Dépassement de '+r.depassement+' kVA facturé à 150 %, soit <b>'+fmt(r.rdps)+' DH</b>.</div>';});
+  const majRows=d.rows.filter(r=>r.maj>0);
+  majRows.forEach(r=>{al+='<div class="alert warn"><b>'+r.name+'</b> : cos φ de '+r.cosF.toFixed(3).replace(".",",")+' sous le seuil '+c.seuil.toString().replace(".",",")+'. Majoration de <b>'+fmt(r.maj)+' DH</b>.</div>';});
+  if(!majRows.length)al+='<div class="alert ok">Aucune majoration : le cos φ mensuel le plus bas ('+Math.min(...d.rows.map(r=>r.cosF)).toFixed(3).replace(".",",")+') reste au-dessus du seuil '+c.seuil.toString().replace(".",",")+'.</div>';
+  const hpCost=d.rows.reduce((s,r)=>s+r.hp,0)*c.price_hp;
+  al+='<div class="alert ok">Les heures de pointe pèsent <b>'+Math.round(100*hpCost/d.tot.rc)+' %</b> du coût d\'énergie pour moins d\'un quart de la consommation : c\'est le premier levier de déplacement.</div>';
+  $("#alerts").innerHTML=al;
+
+  /* facture */
+  $("#ledger tbody").innerHTML=d.rows.map(r=>
+    '<tr data-m="'+r.i+'" class="'+(r.depassement>0?"over":"")+(r.i===selMonth?" sel":"")+'"><td>'+r.name+'</td><td>'+fmt0(r.p)+'</td><td>'+r.cosF.toFixed(3).replace(".",",")+'</td><td class="pa">'+fmt(r.pa)+'</td><td>'+fmt(r.rc)+'</td><td>'+fmt(r.rp)+'</td><td>'+fmt(r.rdps)+'</td><td>'+fmt(r.maj)+'</td><td>'+fmt(r.ttc)+'</td><td>'+r.prix.toFixed(4)+'</td></tr>').join("");
+  $("#ledger tfoot").innerHTML='<tr><td>Total</td><td>'+fmt0(d.totalP)+'</td><td>'+d.cosYear.toFixed(3).replace(".",",")+'</td><td></td><td>'+fmt(d.tot.rc)+'</td><td>'+fmt(d.tot.rp)+'</td><td>'+fmt(d.tot.rdps)+'</td><td>'+fmt(d.tot.maj)+'</td><td>'+fmt(d.tot.ttc)+'</td><td>'+d.prixMoyen.toFixed(4)+'</td></tr>';
+  document.querySelectorAll("#ledger tbody tr").forEach(tr=>tr.onclick=()=>{selMonth=+tr.dataset.m;render();});
+
+  $("#chips").innerHTML=d.rows.map(r=>'<button data-m="'+r.i+'" class="'+(r.i===selMonth?"on":"")+(r.depassement>0?" over":"")+'">'+r.name.slice(0,3)+'</button>').join("");
+  document.querySelectorAll("#chips button").forEach(b=>b.onclick=()=>{selMonth=+b.dataset.m;render();});
+  const r=d.rows[selMonth];
+  const kv=(l,v,cls)=>'<div class="kv"><span>'+l+'</span><b class="'+(cls||"")+'">'+v+'</b></div>';
+  $("#inspector").innerHTML=
+    kv("Énergie active P",fmt0(r.p)+" kWh")+kv("Énergie réactive Q",fmt0(r.q)+" kVArh")+
+    kv("Puissance maximale IM",fmt0(r.im)+" kW")+
+    kv("Facteur de puissance",r.cosF.toFixed(3).replace(".",","),r.cosF<c.seuil?"bad":"good")+
+    kv("Puissance appelée PA",fmt(r.pa)+" kVA",r.depassement>0?"bad":"")+
+    kv("Puissance taxée",fmt0(r.taxee)+" kVA")+
+    kv("RC — énergie",fmt(r.rc)+" DH")+kv("RP — puissance",fmt(r.rp)+" DH")+
+    kv("RDPS — dépassement",fmt(r.rdps)+" DH",r.rdps>0?"bad":"")+
+    kv("Majoration cos φ",fmt(r.maj)+" DH",r.maj>0?"bad":(r.maj<0?"good":""))+
+    kv("Facture du mois TTC",fmt(r.ttc)+" DH")+kv("Prix moyen",r.prix.toFixed(4)+" DH/kWh");
+  const S2=r.pa,P2=r.im,Q2=Math.sqrt(Math.max(0,S2*S2-P2*P2));
+  $("#tri-note").textContent="Mois de "+r.name+" : P = "+fmt0(P2)+" kW (horizontal), Q = "+fmt0(Q2)+" kVAr (vertical), S = PA = "+fmt(S2)+" kVA (hypoténuse). L'angle φ vaut "+Math.round(Math.acos(Math.min(1,r.cosF))*180/Math.PI)+"°. Plus φ est petit, moins on paie de puissance pour la même énergie utile.";
+
+  /* optimisation */
+  $("#ps-kpis").innerHTML=
+    kpi("Coût de puissance actuel",fmt(d.curCost),"DH/an","PS de "+c.ps+" kVA")+
+    kpi("Coût à l'optimum",fmt(d.opt.best),"DH/an","PS de "+d.opt.rep+" kVA","good")+
+    kpi("Gain annuel",fmt0(d.curCost-d.opt.best),"DH/an","","good")+
+    kpi("Zone d'optimum plat",d.opt.zone[0]+" – "+d.opt.zone[1],"kVA","même coût minimal");
+  const flat=G.cells.flat(),gmx=Math.max(...flat),gmn=Math.min(...flat);
+  let hh='<tr><th>cos φ cible \\ PS</th>'+G.psValues.map(p=>"<th>"+p+"</th>").join("")+"</tr>";
+  G.targets.forEach((tg,i)=>{hh+="<tr><th>"+tg.toFixed(2).replace(".",",")+"</th>"+G.cells[i].map((v,j)=>{
+    const t=(v-gmn)/((gmx-gmn)||1);
+    return '<td class="'+(v===gmx?"best":"")+'" style="background:rgba(21,128,61,'+(0.05+0.45*t).toFixed(2)+')" data-ps="'+G.psValues[j]+'" data-tg="'+tg+'">'+fmt0(v)+"</td>";}).join("")+"</tr>";});
+  $("#heat").innerHTML=hh;
+  document.querySelectorAll("#heat td").forEach(td=>td.onclick=()=>{S.ps=+td.dataset.ps;S.target=parseFloat(td.dataset.tg);render();});
+
+  /* compensation */
+  const b=d.battery,br=d.rows[b.month];
+  $("#qc-note").textContent="Le mois dimensionnant est "+br.name+" avec "+fmt0(b.qc)+" kVArh à compenser (barre orange). Dimensionner sur un autre mois sous- ou surdimensionne la batterie.";
+  $("#battery").innerHTML=b.kvar<=0?
+    '<div class="step">Aucune batterie nécessaire pour un objectif de '+S.target.toFixed(2).replace(".",",")+' : tous les mois sont déjà au-dessus. Relevez l\'objectif (par exemple 0,95 ou 0,99) pour dimensionner une batterie.</div>':
+    '<div class="step">Mois dimensionnant : <b>'+br.name+'</b>, plus forte énergie réactive à compenser.</div>'+
+    '<div class="step">Qc = P × (tan φ1 − tan φ2) = <b>'+fmt0(b.qc)+' kVArh</b></div>'+
+    '<div class="step">Heures équivalentes = P / IM = '+fmt0(br.p)+' / '+fmt0(br.im)+' = <b>'+b.hours.toFixed(1).replace(".",",")+' h</b></div>'+
+    '<div class="step">Batterie = Qc / heures = '+fmt0(b.qc)+' / '+b.hours.toFixed(1).replace(".",",")+' = <b>'+b.kvar.toFixed(1).replace(".",",")+' kVAr</b></div>'+
+    '<div class="step">Gradin normalisé supérieur : <b>'+b.gradin+' kVAr</b>, en gradins automatiques pour suivre la charge.</div>';
+  $("#comp-kpis").innerHTML=
+    kpi("Batterie à installer",b.gradin,"kVAr","calculée : "+b.kvar.toFixed(1).replace(".",",")+" kVAr")+
+    kpi("PS après compensation",d.optC.rep,"kVA","zone "+d.optC.zone[0]+" – "+d.optC.zone[1])+
+    kpi("Gain total annuel",fmt0(d.curCost-d.optC.best),"DH/an","compensation + PS","good")+
+    kpi("PA de "+br.name+" après",fmt(d.comp.paAfter[b.month]),"kVA","avant : "+fmt(br.pa)+" kVA");
+
+  /* rapport */
+  const rl=(l,v)=>'<div class="rep-line"><span>'+l+'</span><b>'+v+'</b></div>';
+  $("#report").innerHTML="<h2>Analyse de facture moyenne tension — "+S.site+"</h2>"+
+    "<p>Facture annuelle reconstituée : <b>"+fmt(d.tot.ttc)+" DH TTC</b> pour "+fmt0(d.totalP)+" kWh, soit "+d.prixMoyen.toFixed(4)+" DH/kWh en moyenne. Facteur de puissance annuel : "+d.cosYear.toFixed(3).replace(".",",")+". Contrat : PS "+c.ps+" kVA, prime fixe "+c.pf+" DH/kVA/an, seuil cos φ "+c.seuil.toString().replace(".",",")+(c.bonification?" avec bonification":"")+".</p>"+
+    rl("Énergie RC",fmt(d.tot.rc)+" DH")+rl("Puissance RP",fmt(d.tot.rp)+" DH")+
+    rl("Dépassements RDPS",fmt(d.tot.rdps)+" DH")+rl("Majoration / bonification",fmt(d.tot.maj)+" DH")+
+    rl("Total TTC",fmt(d.tot.ttc)+" DH")+
+    rl("PS optimale sans compensation",d.opt.rep+" kVA (gain "+fmt0(d.curCost-d.opt.best)+" DH/an)")+
+    rl("PS optimale après compensation",d.optC.rep+" kVA")+
+    rl("Batterie recommandée",d.battery.gradin+" kVAr (dimensionnée sur "+d.rows[d.battery.month].name+")")+
+    rl("Gain annuel maximal",fmt0(d.curCost-d.optC.best)+" DH")+
+    "<p style='margin-top:14px'><b>Recommandation :</b> installer une batterie de "+d.battery.gradin+" kVAr dimensionnée sur "+d.rows[d.battery.month].name+", puis ramener la puissance souscrite à "+d.optC.rep+" kVA. Gain attendu : "+fmt0(d.curCost-d.optC.best)+" DH par an, avant coût d'investissement de la batterie (retour typique : 1 à 2 ans).</p>";
+
+  drawCharts();
+}
+
+/* ================= graphiques ================= */
+function setup(cv){const dpr=devicePixelRatio||1,w=cv.clientWidth,h=+cv.getAttribute("height");
+  cv.width=w*dpr;cv.height=h*dpr;const c=cv.getContext("2d");c.scale(dpr,dpr);
+  c.font="13px Segoe UI, sans-serif";return{c,w,h};}
+function axes(c,w,h,pad,ymax,unit){
+  c.fillStyle="#5a6b7a";c.textAlign="right";
+  for(let i=0;i<=4;i++){const y=12+(h-46)*i/4,v=ymax*(1-i/4);
+    c.fillText(fmt0(v),pad-7,y+4);c.strokeStyle="#e3e9ee";c.beginPath();c.moveTo(pad,y);c.lineTo(w-10,y);c.stroke();}
+  c.fillText(unit,pad-7,18);
+  c.strokeStyle="#14202b";c.beginPath();c.moveTo(pad,12);c.lineTo(pad,h-34);c.lineTo(w-10,h-34);c.stroke();}
+function bars(cv,vals,labels,opts){
+  if(!cv.clientWidth)return;
+  const{c,w,h}=setup(cv),pad=66,ymax=opts.ymax||Math.max(...vals)*1.15;
+  axes(c,w,h,pad,ymax,opts.unit);
+  const bw=(w-pad-16)/vals.length;
+  vals.forEach((v,i)=>{const bh=(h-46)*v/ymax,x=pad+6+i*bw,y=h-34-bh;
+    c.fillStyle=opts.color(i,v);c.fillRect(x,y,bw-9,bh);
+    if(i===selMonth){c.strokeStyle="#14202b";c.lineWidth=2.5;c.strokeRect(x-1,y-1,bw-7,bh+2);}
+    c.fillStyle="#5a6b7a";c.textAlign="center";c.fillText(labels[i],x+(bw-9)/2,h-18);});
+  if(opts.hline){const y=h-34-(h-46)*opts.hline.v/ymax;
+    c.strokeStyle="#d97706";c.lineWidth=2.5;c.beginPath();c.moveTo(pad,y);c.lineTo(w-10,y);c.stroke();
+    c.fillStyle="#d97706";c.textAlign="left";c.fillText(opts.hline.label,pad+5,y-7);}}
+
+function drawDonut(cv,parts){
+  if(!cv||!cv.clientWidth)return;
+  const{c:ctx,w:W,h:H}=setup(cv);cx=W/2,cy=H/2,R=Math.min(W,H)/2-14,r=R*0.58;
+  const total=parts.reduce((a,p)=>a+p.value,0)||1;
+  let a0=-Math.PI/2;
+  parts.forEach(p=>{
+    const a1=a0+2*Math.PI*p.value/total;
+    ctx.beginPath();ctx.arc(cx,cy,R,a0,a1);ctx.arc(cx,cy,r,a1,a0,true);ctx.closePath();
+    ctx.fillStyle=p.color;ctx.fill();ctx.strokeStyle="#fffdf8";ctx.lineWidth=2;ctx.stroke();
+    a0=a1;
+  });
+  ctx.fillStyle="#1a222c";ctx.font="700 15px 'Segoe UI'";ctx.textAlign="center";
+  ctx.fillText(fmt0(total),cx,cy+2);
+  ctx.font="11px 'Segoe UI'";ctx.fillStyle="#6b7280";ctx.fillText("DH HT / an",cx,cy+17);
+}
+function drawTwoLines(cv,rows,getA,getB,opts){
+  if(!cv||!cv.clientWidth)return;
+  const{c:ctx,w:W,h:H}=setup(cv);padL=44,padR=10,padT=14,padB=28;
+  const vals=rows.flatMap(r=>[getA(r),getB(r)]).concat([opts.seuil,opts.target]);
+  let mn=Math.min(...vals),mx=Math.max(...vals);const pad=(mx-mn)*0.12||0.05;mn-=pad;mx+=pad;
+  const X=i=>padL+(W-padL-padR)*(rows.length===1?0.5:i/(rows.length-1));
+  const Y=v=>padT+(H-padT-padB)*(1-(v-mn)/(mx-mn));
+  ctx.strokeStyle="#ddd6c9";ctx.lineWidth=1;ctx.fillStyle="#6b7280";ctx.font="11px 'Segoe UI'";ctx.textAlign="right";
+  for(let g=0;g<=4;g++){const v=mn+(mx-mn)*g/4,y=Y(v);ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();ctx.fillText(v.toFixed(2).replace(".",","),padL-5,y+3);}
+  ctx.textAlign="center";rows.forEach((r,i)=>ctx.fillText(r.short,X(i),H-8));
+  const line=(get,color,w)=>{ctx.strokeStyle=color;ctx.lineWidth=w;ctx.beginPath();rows.forEach((r,i)=>i?ctx.lineTo(X(i),Y(get(r))):ctx.moveTo(X(i),Y(get(r))));ctx.stroke();
+    rows.forEach((r,i)=>{ctx.beginPath();ctx.arc(X(i),Y(get(r)),3,0,7);ctx.fillStyle=color;ctx.fill();});};
+  ctx.strokeStyle="#e07b24";ctx.lineWidth=1.5;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(padL,Y(opts.seuil));ctx.lineTo(W-padR,Y(opts.seuil));ctx.stroke();ctx.setLineDash([]);
+  line(getA,"#1a222c",2.2);line(getB,"#1d7a44",2.2);
+}
+
+function monthLine(cv,rows,get,opts){
+  if(!cv||!cv.clientWidth)return;
+  const{c:ctx,w:W,h:H}=setup(cv);padL=52,padR=12,padT=16,padB=30;
+  const vals=rows.map((r,i)=>get(r,i));
+  let mn=opts.min!==undefined?opts.min:Math.min(...vals),mx=Math.max(...vals);
+  if(opts.hline){mn=Math.min(mn,opts.hline.v);mx=Math.max(mx,opts.hline.v);}
+  const pad=(mx-mn)*0.1||1;mn-=pad;mx+=pad;
+  const X=i=>padL+(W-padL-padR)*(rows.length===1?0.5:i/(rows.length-1));
+  const Y=v=>padT+(H-padT-padB)*(1-(v-mn)/(mx-mn));
+  ctx.strokeStyle="#ddd6c9";ctx.lineWidth=1;ctx.fillStyle="#6b7280";ctx.font="11px 'Segoe UI'";ctx.textAlign="right";
+  for(let g=0;g<=4;g++){const v=mn+(mx-mn)*g/4,y=Y(v);ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();ctx.fillText(opts.fmt?opts.fmt(v):fmt0(v),padL-5,y+3);}
+  ctx.textAlign="center";rows.forEach((r,i)=>ctx.fillText(r.short,X(i),H-9));
+  if(opts.hline){ctx.strokeStyle="#e07b24";ctx.lineWidth=1.5;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(padL,Y(opts.hline.v));ctx.lineTo(W-padR,Y(opts.hline.v));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle="#e07b24";ctx.textAlign="left";ctx.fillText(opts.hline.label,padL+4,Y(opts.hline.v)-5);}
+  ctx.strokeStyle="#0f6f7a";ctx.lineWidth=2.4;ctx.beginPath();vals.forEach((v,i)=>i?ctx.lineTo(X(i),Y(v)):ctx.moveTo(X(i),Y(v)));ctx.stroke();
+  vals.forEach((v,i)=>{ctx.beginPath();ctx.arc(X(i),Y(v),3.2,0,7);ctx.fillStyle="#0f6f7a";ctx.fill();});
+  const imax=vals.indexOf(Math.max(...vals));
+  ctx.fillStyle="#c2410c";ctx.beginPath();ctx.arc(X(imax),Y(vals[imax]),4.5,0,7);ctx.fill();
+  ctx.textAlign="center";ctx.fillText(rows[imax].name+" : "+(opts.fmt?opts.fmt(vals[imax]):fmt0(vals[imax])),X(imax),Y(vals[imax])-9);
+}
+function lineChart(cv,pts,opts){
+  if(!cv.clientWidth)return;
+  const{c,w,h}=setup(cv),pad=76;
+  const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+  const xmin=Math.min(...xs),xmax=Math.max(...xs),ymin=Math.min(...ys)*0.985,ymax=Math.max(...ys)*1.01;
+  axes(c,w,h,pad,ymax,opts.unit);
+  const X=x=>pad+(w-pad-16)*(x-xmin)/(xmax-xmin),Y=y=>h-34-(h-46)*(y-ymin)/(ymax-ymin);
+  if(opts.zone){c.fillStyle="rgba(14,116,144,.13)";c.fillRect(X(opts.zone[0]),12,X(opts.zone[1])-X(opts.zone[0]),h-46);}
+  c.strokeStyle="#0e7490";c.lineWidth=2.5;c.beginPath();
+  pts.forEach((p,i)=>i?c.lineTo(X(p[0]),Y(p[1])):c.moveTo(X(p[0]),Y(p[1])));c.stroke();
+  const mark=(x,y,col,lbl)=>{c.fillStyle=col;c.beginPath();c.arc(X(x),Y(y),5,0,7);c.fill();c.textAlign="left";c.fillText(lbl,X(x)+9,Y(y)-7);};
+  mark(opts.cur[0],opts.cur[1],"#c2410c",opts.cur[2]);mark(opts.best[0],opts.best[1],"#15803d",opts.best[2]);
+  c.fillStyle="#5a6b7a";c.textAlign="center";c.fillText("Puissance souscrite (kVA)",(pad+w)/2,h-10);}
+function stacked(cv,d){
+  if(!cv.clientWidth)return;
+  const{c,w,h}=setup(cv),pad=66;
+  const ymax=Math.max(...d.rows.map(r=>r.p))*1.12;
+  axes(c,w,h,pad,ymax,"kWh");
+  const bw=(w-pad-16)/12,cols=[["hp","#c2410c"],["hpl","#d97706"],["hc","#0e7490"]];
+  d.rows.forEach((r,i)=>{let y0=h-34;const x=pad+6+i*bw;
+    cols.forEach(([k,col])=>{const bh=(h-46)*r[k]/ymax;c.fillStyle=col;c.fillRect(x,y0-bh,bw-9,bh);y0-=bh;});
+    c.fillStyle="#5a6b7a";c.textAlign="center";c.fillText(r.name.slice(0,3),x+(bw-9)/2,h-18);});
+  c.textAlign="left";let lx=pad+8;
+  [["HP pointe","#c2410c"],["HPL pleines","#d97706"],["HC creuses","#0e7490"]].forEach(([t,col])=>{
+    c.fillStyle=col;c.fillRect(lx,16,12,12);c.fillStyle="#14202b";c.fillText(t,lx+17,26);lx+=150;});}
+function triangle(cv,r){
+  if(!cv.clientWidth)return;
+  const{c,w,h}=setup(cv);
+  const P=r.im,Sv=r.pa,Q=Math.sqrt(Math.max(0,Sv*Sv-P*P));
+  const sc=Math.min((w-110)/Sv,(h-60)/Math.max(Q,1));
+  const ox=36,oy=h-30,px=ox+P*sc,qy=oy-Q*sc;
+  c.strokeStyle="#d7dee5";c.beginPath();c.moveTo(ox,oy);c.lineTo(w-10,oy);c.stroke();
+  c.strokeStyle="#0e7490";c.lineWidth=3.5;c.beginPath();c.moveTo(ox,oy);c.lineTo(px,oy);c.stroke();
+  c.strokeStyle="#d97706";c.beginPath();c.moveTo(px,oy);c.lineTo(px,qy);c.stroke();
+  c.strokeStyle="#14202b";c.beginPath();c.moveTo(ox,oy);c.lineTo(px,qy);c.stroke();
+  c.fillStyle="#0e7490";c.textAlign="center";c.fillText("P = "+fmt0(P)+" kW",(ox+px)/2,oy+18);
+  c.fillStyle="#d97706";c.textAlign="left";c.fillText("Q = "+fmt0(Q)+" kVAr",px+8,(oy+qy)/2);
+  c.fillStyle="#14202b";c.fillText("S = "+fmt(Sv)+" kVA",(ox+px)/2-14,qy-10);
+  c.strokeStyle="#15803d";c.lineWidth=2;c.beginPath();c.arc(ox,oy,30,-Math.acos(Math.min(1,r.cosF)),0);c.stroke();
+  c.fillStyle="#15803d";c.fillText("φ",ox+34,oy-10);}
+const NOTES={pa:"Barres : puissance appelée mensuelle. Trait orange : puissance souscrite. En rouge, les dépassements facturés à 150 %.",
+  cos:"Facteur de puissance mensuel. Sous le trait du seuil, la majoration vaut 2 % de la base par centième manquant.",
+  energy:"Consommation par poste tarifaire. La pointe coûte presque le double des heures creuses.",
+  ttc:"Facture mensuelle toutes taxes comprises. Le mois entouré est celui inspecté à gauche.",
+  prix:"Prix moyen TTC par kWh, mois par mois. Au-dessus de la moyenne annuelle : mois chers (dépassements ou majoration).",
+  cumul:"Cumul de la facture TTC au fil de l'année. La pente la plus forte marque le mois le plus cher."};
+function drawCharts(){
+  if(!D)return;const d=D,labels=d.rows.map(r=>r.name.slice(0,3));
+  if(chartTab==="pa")bars($("#chart"),d.rows.map(r=>r.pa),labels,{unit:"kVA",color:(i,v)=>v>S.contract.ps?"#c2410c":"#0e7490",hline:{v:S.contract.ps,label:"PS = "+S.contract.ps+" kVA"}});
+  else if(chartTab==="cos")bars($("#chart"),d.rows.map(r=>r.cosF),labels,{unit:"cos φ",ymax:1.05,color:(i,v)=>v<S.contract.seuil?"#c2410c":"#15803d",hline:{v:S.contract.seuil,label:"seuil "+S.contract.seuil.toString().replace(".",",")}});
+  else if(chartTab==="energy")stacked($("#chart"),d);
+  else if(chartTab==="prix")monthLine($("#chart"),d.rows,r=>r.ttc/r.p,{min:Math.min(...d.rows.map(r=>r.ttc/r.p))*0.9,fmt:v=>v.toFixed(2).replace(".",","),hline:{v:d.tot.ttc/d.tot.p,label:"Moyenne annuelle "+(d.tot.ttc/d.tot.p).toFixed(2).replace(".",",")+" DH/kWh"}});
+  else if(chartTab==="cumul"){let acc=0;const cum=d.rows.map(r=>{acc+=r.ttc;return acc;});monthLine($("#chart"),d.rows,(r,i)=>cum[i],{fmt:v=>fmt0(v)});}
+  else bars($("#chart"),d.rows.map(r=>r.ttc),labels,{unit:"DH",color:() =>"#0e7490"});
+  $("#chart-note").textContent=NOTES[chartTab];
+  lineChart($("#chart-ps"),d.curve,{unit:"DH/an",zone:d.opt.zone,
+    cur:[S.contract.ps,d.curCost,"actuel "+fmt0(d.curCost)],
+    best:[d.opt.rep,d.opt.best,"optimum "+fmt0(d.opt.best)]});
+  bars($("#chart-qc"),d.comp.qc,labels,{unit:"kVArh",color:i=>i===d.battery.month?"#d97706":"#0e7490"});
+  triangle($("#tri"),d.rows[selMonth]);
+  const t=d.tot;
+  const parts=[{label:"Énergie (RC)",value:t.rc,color:"#0f6f7a"},{label:"Prime de puissance (RP)",value:t.rp,color:"#1a222c"},{label:"Dépassements (RDPS)",value:t.rdps,color:"#c2410c"},{label:"Majoration cos φ",value:Math.max(0,t.maj),color:"#e07b24"}].filter(p=>p.value>0);
+  const totHT=parts.reduce((a,p)=>a+p.value,0)||1;
+  $("#donut-legend").innerHTML=parts.map(p=>'<div style="margin:6px 0"><span style="display:inline-block;width:14px;height:14px;background:'+p.color+';margin-right:8px;vertical-align:-2px"></span>'+p.label+' : <b>'+fmt0(p.value)+' DH</b> ('+(100*p.value/totHT).toFixed(1).replace(".",",")+' %)</div>').join("");
+  drawDonut($("#ch-donut"),parts);
+  const scnShort={comp_ps:"Comp. + PS",ps_only:"PS seule",migration:"Migration",comp_only:"Comp. seule"};
+  bars($("#ch-scn"),d.decisions.map(x=>d.curCost-x.gain),d.decisions.map(x=>scnShort[x.key]),{unit:"DH/an",color:(i)=>i===0?"#1d7a44":"#0e7490"});
+  drawTwoLines($("#ch-cos2"),d.rows,r=>r.cosF,r=>r.cosAfter,{seuil:S.contract.seuil,target:S.target});
+}
+
+/* ================= données et contrat ================= */
+function buildData(){
+  $("#data-table tbody").innerHTML=S.months.map((m,i)=>"<tr><td>"+MOIS[i]+"</td>"+
+    ["hp","hpl","hc","q","im","cos_f"].map(k=>'<td><input data-i="'+i+'" data-k="'+k+'" type="number" step="any" value="'+(m[k]===null?"":m[k])+'"></td>').join("")+"</tr>").join("");
+  document.querySelectorAll("#data-table input").forEach(inp=>inp.onchange=()=>{
+    const i=+inp.dataset.i,k=inp.dataset.k;
+    S.months[i][k]=inp.value===""?null:parseFloat(inp.value);render();});
+  const c=S.contract;
+  const fields=[
+    ["site","Nom du site / de l'année","text",S.site],
+    ["ps","Puissance souscrite PS (kVA)","number",c.ps],
+    ["pf","Prime fixe Pf (DH/kVA/an)","number",c.pf],
+    ["price_hp","Prix HP pointe (DH/kWh)","number",c.price_hp],
+    ["price_hpl","Prix HPL pleines (DH/kWh)","number",c.price_hpl],
+    ["price_hc","Prix HC creuses (DH/kWh)","number",c.price_hc],
+    ["seuil","Seuil cos φ (0,8 ou 0,9)","number",c.seuil],
+    ["bonification","Bonification au-dessus du seuil","checkbox",c.bonification],
+    ["entretien","Entretien (DH/mois)","number",c.entretien],
+    ["location","Location compteur (DH/mois)","number",c.location],
+    ["tva_energy","TVA énergie (ex. 0,14)","number",c.tva_energy],
+    ["tva_entretien","TVA entretien (ex. 0,20)","number",c.tva_entretien],
+    ["tva_location","TVA location (ex. 0,07)","number",c.tva_location]];
+  $("#contract-form").innerHTML=fields.map(([k,lbl,type,v])=>{
+    if(type==="checkbox")return '<label>'+lbl+'<span><input data-c="'+k+'" type="checkbox" '+(v?"checked":"")+'> activée</span></label>';
+    return '<label>'+lbl+'<input data-c="'+k+'" type="'+type+'" step="any" value="'+v+'"></label>';}).join("");
+  document.querySelectorAll("[data-c]").forEach(inp=>inp.onchange=()=>{
+    const k=inp.dataset.c;
+    if(k==="site"){S.site=inp.value;render();return;}
+    if(k==="bonification"){S.contract.bonification=inp.checked;render();return;}
+    S.contract[k]=parseFloat(inp.value)||0;
+    if(k==="ps"){S.ps=S.contract.ps;}
+    render();});
+}
+
+/* ================= import / export ================= */
+function parseRows(text){
+  const lines=text.trim().split(/\r?\n/).filter(l=>l.trim());
+  const rows=[];
+  for(const line of lines){
+    const parts=line.split(/[;\t,]/).map(s=>s.trim().replace(/\s/g,"").replace(",","."));
+    const nums=parts.map(Number).filter(x=>!isNaN(x));
+    if(nums.length>=5)rows.push(nums);
+  }
+  return rows;
+}
+function applyRows(rows,source){
+  if(rows.length<1){$("#import-msg").textContent="Aucune ligne valide trouvée dans "+source+". Vérifiez le format : HP ; HPL ; HC ; Q ; IM ; cos φ.";return;}
+  const months=[];
+  for(let i=0;i<12;i++){
+    const r=rows[i]||[0,0,0,0,0,null];
+    months.push({hp:r[0]||0,hpl:r[1]||0,hc:r[2]||0,q:r[3]||0,im:r[4]||0,cos_f:(r[5]!==undefined&&r[5]>0&&r[5]<=1)?r[5]:null});
+  }
+  S.months=months;selMonth=0;
+  $("#import-msg").textContent=rows.length+" mois importés depuis "+source+". Contrôlez les valeurs dans le tableau ci-dessous, puis regardez l'onglet Aperçu.";
+  buildData();render();
+}
+function download(name,content,type){
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([content],{type:type||"text/plain;charset=utf-8"}));
+  a.download=name;a.click();URL.revokeObjectURL(a.href);}
+
+/* ===== lecture .xlsx sans bibliothèque : zip + XML natifs ===== */
+async function unzipEntries(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf);
+  let eocd=-1;
+  for(let i=buf.byteLength-22;i>=0;i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}}
+  if(eocd<0)throw new Error("zip introuvable");
+  const count=dv.getUint16(eocd+10,true);let off=dv.getUint32(eocd+16,true);
+  const entries={};
+  for(let n=0;n<count;n++){
+    const method=dv.getUint16(off+10,true),csize=dv.getUint32(off+20,true);
+    const nlen=dv.getUint16(off+28,true),elen=dv.getUint16(off+30,true),clen=dv.getUint16(off+32,true);
+    const lho=dv.getUint32(off+42,true);
+    const name=new TextDecoder().decode(u8.slice(off+46,off+46+nlen));
+    const lnlen=dv.getUint16(lho+26,true),lelen=dv.getUint16(lho+28,true);
+    const dataStart=lho+30+lnlen+lelen;
+    const comp=u8.slice(dataStart,dataStart+csize);
+    if(method===0)entries[name]=comp;
+    else if(method===8){
+      const ds=new DecompressionStream("deflate-raw");
+      const out=await new Response(new Blob([comp]).stream().pipeThrough(ds)).arrayBuffer();
+      entries[name]=new Uint8Array(out);
+    }
+    off+=46+nlen+elen+clen;
+  }
+  return entries;
+}
+function colIndex(ref){let n=0;for(const ch of ref){if(ch>="A"&&ch<="Z")n=n*26+(ch.charCodeAt(0)-64);else break;}return n-1;}
+async function parseXlsx(buf){
+  const entries=await unzipEntries(buf);
+  const dec=new TextDecoder();
+  let shared=[];
+  if(entries["xl/sharedStrings.xml"]){
+    const doc=new DOMParser().parseFromString(dec.decode(entries["xl/sharedStrings.xml"]),"text/xml");
+    shared=[...doc.getElementsByTagName("si")].map(si=>[...si.getElementsByTagName("t")].map(t=>t.textContent).join(""));
+  }
+  const sheetName=Object.keys(entries).find(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k));
+  if(!sheetName)throw new Error("feuille introuvable");
+  const doc=new DOMParser().parseFromString(dec.decode(entries[sheetName]),"text/xml");
+  const rows=[];
+  for(const row of doc.getElementsByTagName("row")){
+    const cells=[];
+    for(const c of row.getElementsByTagName("c")){
+      const idx=colIndex(c.getAttribute("r")||"A1");
+      const t=c.getAttribute("t");
+      const v=c.getElementsByTagName("v")[0];
+      const is=c.getElementsByTagName("is")[0];
+      let val="";
+      if(t==="s"&&v)val=shared[+v.textContent]||"";
+      else if(is)val=[...is.getElementsByTagName("t")].map(x=>x.textContent).join("");
+      else if(v)val=v.textContent;
+      cells[idx]=val;
+    }
+    rows.push(cells.map(x=>x===undefined?"":x));
+  }
+  return rows;
+}
+function rowsToNums(rows){
+  return rows.map(cells=>cells.map(x=>parseFloat(String(x).replace(/\s/g,"").replace(",",".")))
+    .filter(x=>!isNaN(x))).filter(nums=>nums.length>=5);
+}
+function handleFile(file){
+  if(!file)return;
+  if(file.name.toLowerCase().endsWith(".xlsx")){
+    file.arrayBuffer().then(async buf=>{
+      try{const rows=rowsToNums(await parseXlsx(buf));applyRows(rows,file.name);}
+      catch(e){$("#import-msg").textContent="Lecture Excel impossible : "+e.message+". Essayez l'export CSV depuis Excel, ou le collage ci-dessous.";}
+    });
+    return;
+  }
+  const reader=new FileReader();
+  reader.onload=()=>{
+    const text=String(reader.result);
+    if(file.name.toLowerCase().endsWith(".json")){
+      try{const proj=JSON.parse(text);
+        if(proj.months&&proj.contract){S=proj;selMonth=0;buildData();render();
+          $("#import-msg").textContent="Projet « "+S.site+" » chargé.";return;}
+      }catch(e){}
+      $("#import-msg").textContent="Fichier JSON non reconnu comme projet Compteur MT.";return;
+    }
+    applyRows(parseRows(text),file.name);
+  };
+  reader.readAsText(file);
+}
+
+/* ================= événements ================= */
+$("#main-tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  document.querySelectorAll("#main-tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="view-"+b.dataset.view));
+  const PT={apercu:["Aperçu","Décisions classées par gain, alertes et simulation"],facture:["Facture","Reconstitution mois par mois et inspecteur"],optimisation:["Optimisation","Puissance souscrite optimale et sensibilité"],compensation:["Compensation","Batterie de condensateurs et dimensionnement"],donnees:["Données et contrat","Import, relevés mensuels et paramètres"],rapport:["Rapport","Synthèse imprimable de l'analyse"]};
+  $("#page-title").textContent=PT[b.dataset.view][0];$("#page-sub").textContent=PT[b.dataset.view][1];
+  drawCharts();});
+$("#chart-tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+  document.querySelectorAll("#chart-tabs button").forEach(x=>x.classList.toggle("on",x===b));chartTab=b.dataset.chart;drawCharts();});
+const deb=()=>{clearTimeout(window._t);window._t=setTimeout(render,140);};
+$("#ps-num").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(!isNaN(v)&&v>0){S.ps=v;deb();}});
+$("#target-num").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(!isNaN(v)&&v>0&&v<1){S.target=v;deb();}});
+$("#mig-num").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(!isNaN(v)&&v>=0&&v<=100){S.migration=v/100;deb();}});
+$("#seuil-sel").addEventListener("change",e=>{S.contract.seuil=parseFloat(e.target.value);
+  const cf=document.querySelector('[data-c="seuil"]');if(cf)cf.value=S.contract.seuil;render();});
+$("#bonif-chk").addEventListener("change",e=>{S.contract.bonification=e.target.checked;
+  const cf=document.querySelector('[data-c="bonification"]');if(cf)cf.checked=e.target.checked;render();});
+$("#btn-file").onclick=()=>$("#file-input").click();
+$("#btn-import").onclick=()=>{document.querySelector('[data-view="donnees"]').click();$("#file-input").click();};
+$("#file-input").addEventListener("change",e=>handleFile(e.target.files[0]));
+const drop=$("#drop");
+drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("drag");});
+drop.addEventListener("dragleave",()=>drop.classList.remove("drag"));
+drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("drag");handleFile(e.dataTransfer.files[0]);});
+$("#btn-paste").onclick=()=>applyRows(parseRows($("#paste-box").value),"le collage");
+$("#btn-template").onclick=()=>{
+  let csv="Mois;HP_kWh;HPL_kWh;HC_kWh;Q_kVArh;IM_kW;cos_phi_facture\n";
+  S.months.forEach((m,i)=>{csv+=MOIS[i]+";"+m.hp+";"+m.hpl+";"+m.hc+";"+m.q+";"+m.im+";"+(m.cos_f===null?"":m.cos_f)+"\n";});
+  download("modele-facture-mt.csv","\ufeff"+csv,"text/csv");};
+$("#btn-demo").onclick=()=>{S.months=xyzMonths();S.site="Société XYZ — 2011 (exemple)";buildData();render();
+  $("#import-msg").textContent="Exemple XYZ 2011 rechargé.";};
+$("#btn-csv").onclick=()=>{
+  let csv="Mois;P_kWh;cos_phi;PA_kVA;RC_DH;RP_DH;RDPS_DH;Majoration_DH;HT_DH;TVA_DH;TTC_DH;Prix_moyen\n";
+  D.rows.forEach(r=>{csv+=[r.name,r.p,r.cosF.toFixed(3),r.pa.toFixed(1),r.rc.toFixed(2),r.rp.toFixed(2),r.rdps.toFixed(2),r.maj.toFixed(2),r.ht.toFixed(2),r.tva.toFixed(2),r.ttc.toFixed(2),r.prix.toFixed(4)].join(";")+"\n";});
+  download("facture-mt-detail.csv","\ufeff"+csv,"text/csv");};
+function saveProject(){download("projet-compteur-mt.json",JSON.stringify(S,null,2),"application/json");}
+$("#btn-json").onclick=saveProject;$("#btn-save-project").onclick=saveProject;
+function printReport(){document.querySelector('[data-view="rapport"]').click();setTimeout(()=>window.print(),150);}
+$("#btn-print").onclick=printReport;$("#btn-print2").onclick=printReport;
+window.addEventListener("resize",drawCharts);
+window.addEventListener("load",()=>requestAnimationFrame(drawCharts));
+buildData();render();
+</script>
+</body>
+</html>
