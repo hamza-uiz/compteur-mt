@@ -444,18 +444,29 @@ function kpi(lbl,val,unit,note,cls){
   return '<div class="kpi '+(cls||"")+'"><div class="lbl">'+lbl+'</div><div class="val">'+val+' <small>'+(unit||"")+'</small></div>'+(note?'<div class="note">'+note+'</div>':"")+'</div>';
 }
 function buildRecs(d,c){
-  const pk=(S.prixKvar>0?S.prixKvar:150);
+  const pk=(Number.isFinite(S.prixKvar)&&S.prixKvar>=0)?S.prixKvar:150;
   const invBat=d.battery.gradin*pk;
   const ret=g=>g>0?invBat/(g/12):0;
   const prio=g=>g>=20000?"Haute":(g>=8000?"Moyenne":"Basse");
   const dec={}; d.decisions.forEach(x=>dec[x.key]=x.gain);
   const bm=d.rows[d.battery.month].name;
+  const hasBat=d.battery.gradin>0;
+  const gainBat=d.opt.best-d.optC.best;
+  const tg=S.target.toFixed(2).replace(".",","), sl=c.seuil.toString().replace(".",",");
+  const mj=d.rows.filter(r=>r.maj>0);
+  let gainMaj=0,majReste=0;
+  mj.forEach(r=>{const cosA=d.comp.qc[r.i]>0?S.target:r.cosF;
+    const tax=Math.max(S.ps,Math.round(d.comp.paAfter[r.i]));
+    const rdpsA=tax>S.ps?1.5*c.pf/12*(tax-S.ps):0;
+    const baseA=r.rc+r.rp+rdpsA;
+    const majA=cosA<c.seuil?2*(c.seuil-cosA)*baseA:(c.bonification&&cosA>c.seuil?-2*(cosA-c.seuil)*baseA:0);
+    gainMaj+=r.maj-majA; majReste+=Math.max(0,majA);});
   const recs=[];
-  recs.push({t:"Compensation + puissance souscrite optimale",gain:dec.comp_ps,inv:invBat,retour:ret(dec.comp_ps),prio:prio(dec.comp_ps),
+  if(hasBat)recs.push({t:"Compensation + puissance souscrite optimale",gain:dec.comp_ps,inv:invBat,retour:gainBat>0?ret(gainBat):0,prio:prio(dec.comp_ps),
     etapes:["Installer une batterie de "+d.battery.gradin+" kVAr, dimensionnée sur "+bm+" (mois de Qc maximal).",
-    "Vérifier que le cos φ après compensation atteint "+S.target.toFixed(2).replace(".",",")+".",
+    "Vérifier que le cos φ après compensation atteint "+tg+".",
     "Demander la baisse de la PS de "+c.ps+" à "+d.optC.rep+" kVA (zone "+d.optC.zone[0]+"–"+d.optC.zone[1]+" kVA)."],
-    note:"Le gain combine les dépassements évités et la prime fixe réduite. C'est la voie principale recommandée."});
+    note:"Retour calculé sur le gain supplémentaire de la batterie par rapport à la baisse de PS seule ("+fmt0(gainBat)+" DH/an) : la baisse de PS seule rapporte déjà "+fmt0(dec.ps_only)+" DH/an sans investissement."+(gainMaj>0?" La majoration évitée ("+fmt0(gainMaj)+" DH/an) s'ajoute à ce gain puissance.":"")});
   recs.push({t:"Baisser la puissance souscrite, sans investissement",gain:dec.ps_only,inv:0,retour:0,prio:prio(dec.ps_only),
     etapes:["Demander la PS à "+d.opt.rep+" kVA : toute valeur entre "+d.opt.zone[0]+" et "+d.opt.zone[1]+" kVA coûte le même minimum.",
     "Surveiller les mois de pointe : un dépassement est facturé à 150 %."],
@@ -464,10 +475,10 @@ function buildRecs(d,c){
     etapes:["Identifier les charges qui peuvent tourner en heures creuses (la nuit).",
     "Déplacer "+Math.round(S.migration*100)+" % de l'énergie de pointe : chaque tranche de 10 000 kWh déplacée économise "+fmt0(10000*(c.price_hp-c.price_hc))+" DH."],
     note:"La consommation totale ne change pas, seul l'horaire change."});
-  recs.push({t:"Compensation seule, PS inchangée",gain:dec.comp_only,inv:invBat,retour:ret(dec.comp_only),prio:prio(dec.comp_only),
+  if(hasBat)recs.push({t:"Compensation seule, PS inchangée",gain:dec.comp_only,inv:invBat,retour:ret(dec.comp_only),prio:prio(dec.comp_only),
     etapes:["Installer la batterie de "+d.battery.gradin+" kVAr.",
     "Garder la PS à "+c.ps+" kVA si la baisse de PS est refusée ou retardée."],
-    note:"Solution de repli si la PS ne peut pas baisser tout de suite."});
+    note:"Solution de repli si la PS ne peut pas baisser tout de suite. Retour calculé à PS inchangée."});
   const dep=d.rows.filter(r=>r.depassement>0);
   if(dep.length){const g=dep.reduce((s,r)=>s+r.rdps,0);
     recs.push({t:"Écrêter les pointes de "+dep.map(r=>r.name).join(", "),gain:g,inv:0,retour:0,prio:prio(g),
@@ -475,15 +486,15 @@ function buildRecs(d,c){
     "Décaler les démarrages pour rester sous la PS sur chaque fenêtre de 10 minutes.",
     "Contrôler la puissance appelée chaque semaine pendant un mois."],
     note:"Chaque dépassement est facturé à 150 % : de l'argent perdu sans production en plus. Ce gain est déjà inclus dans les scénarios ci-dessus."});}
-  const mj=d.rows.filter(r=>r.maj>0);
-  if(mj.length){const g=mj.reduce((s,r)=>s+r.maj,0);
-    recs.push({t:"Supprimer les majorations cos φ",gain:g,inv:invBat,retour:ret(g),prio:"Haute",
-    etapes:["Le cos φ de "+mj.map(r=>r.name).join(", ")+" est sous le seuil "+c.seuil.toString().replace(".",",")+".",
-    "La compensation relève le cos φ au-dessus du seuil et supprime la majoration."],
-    note:"Majoration = 2 × (seuil − cos φ) × base : elle grandit vite quand le cos φ baisse."});}
+  if(mj.length&&hasBat&&gainMaj>0){
+    recs.push({t:majReste<=0.01?"Supprimer les majorations cos φ":"Réduire les majorations cos φ",gain:gainMaj,inv:invBat,retour:ret(gainMaj),prio:prio(gainMaj),
+    etapes:["Le cos φ de "+mj.map(r=>r.name).join(", ")+" est sous le seuil "+sl+".",
+    majReste<=0.01?"La compensation à l'objectif "+tg+" relève le cos φ au-dessus du seuil : la majoration disparaît.":"À l'objectif "+tg+", il restera environ "+fmt0(majReste)+" DH/an de majoration : relevez l'objectif au-dessus du seuil "+sl+" pour la supprimer entièrement.",
+    "Vérifier le cos φ mensuel après la mise en service de la batterie."],
+    note:"Gain = majoration actuelle − majoration après compensation simulée. Il s'ajoute au gain puissance des scénarios, qui ne l'inclut pas. Retour calculé sur la seule majoration évitée."});}
   return recs.filter(r=>r.gain>0).sort((a,b)=>b.gain-a.gain);
 }
-function recRetour(r){return r.inv>0?(r.retour>0?r.retour.toFixed(1).replace(".",",")+" mois":"—"):"immédiat";}
+function recRetour(r){return r.inv>0?(r.retour>0?r.retour.toFixed(1).replace(".",",")+" mois":"pas de retour"):"immédiat";}
 function recCard(r,i){
   const pc=r.prio==="Haute"?"ph":(r.prio==="Moyenne"?"pm":"pb");
   return '<div class="rec"><div class="rec-head"><span class="rec-no">'+(i+1)+'</span><span class="rec-t">'+r.t+'</span><span class="prio '+pc+'">Priorité '+r.prio+'</span></div>'+
@@ -499,7 +510,7 @@ function render(){
   setNum("#ps-num",S.ps);
   setNum("#target-num",S.target.toFixed(2));
   setNum("#mig-num",Math.round(S.migration*100));
-  setNum("#kvar-num",S.prixKvar>0?S.prixKvar:150);
+  setNum("#kvar-num",(Number.isFinite(S.prixKvar)&&S.prixKvar>=0)?S.prixKvar:150);
   $("#seuil-sel").value=String(S.contract.seuil);
   $("#bonif-chk").checked=!!S.contract.bonification;
 
@@ -527,9 +538,9 @@ function render(){
     '<div class="scn-bar"><i style="width:'+Math.max(0,100*s.gain/mx)+'%"></i></div><div class="scn-detail">'+dets[s.key]+'</div></div>').join("");
 
   const recs=buildRecs(d,c);
-  $("#recs").innerHTML=recs.map(recCard).join("");
+  $("#recs").innerHTML=recs.length?recs.map(recCard).join(""):'<div class="alert ok">Aucune recommandation rentable avec les réglages actuels : la facture est déjà proche de l\'optimum. Essayez un objectif cos φ plus élevé ou vérifiez les paramètres du contrat.</div>';
   const r0=recs[0];
-  $("#rec-banner").innerHTML=r0?'<div class="banner"><div class="tag">Recommandation n°1 — à faire en premier</div><h3>'+r0.t+'</h3><div class="big">+'+fmt0(r0.gain)+' DH/an</div><div class="meta">Investissement estimé : <b>'+(r0.inv>0?fmt0(r0.inv)+' DH':'0 DH')+'</b> · Retour : <b>'+recRetour(r0)+'</b> · Priorité '+r0.prio+'</div><ol class="rec-steps">'+r0.etapes.map(e=>'<li>'+e+'</li>').join("")+'</ol><button id="rec-more">Voir toutes les recommandations</button></div>':"";
+  $("#rec-banner").innerHTML=r0?'<div class="banner"><div class="tag">Recommandation n°1 — à faire en premier</div><h3>'+r0.t+'</h3><div class="big">+'+fmt0(r0.gain)+' DH/an</div><div class="meta">Investissement estimé : <b>'+(r0.inv>0?fmt0(r0.inv)+' DH':'0 DH')+'</b> · Retour : <b>'+recRetour(r0)+'</b> · Priorité '+r0.prio+'</div><ol class="rec-steps">'+r0.etapes.map(e=>'<li>'+e+'</li>').join("")+'</ol><p class="small">'+r0.note+'</p><button id="rec-more">Voir toutes les recommandations</button></div>':"";
   const rm=$("#rec-more"); if(rm)rm.onclick=()=>document.querySelector('[data-view="recommandations"]').click();
 
   let al="";
@@ -605,8 +616,8 @@ function render(){
     rl("PS optimale après compensation",d.optC.rep+" kVA")+
     rl("Batterie recommandée",d.battery.gradin+" kVAr (dimensionnée sur "+d.rows[d.battery.month].name+")")+
     rl("Gain annuel maximal",fmt0(d.curCost-d.optC.best)+" DH")+
-    recs.slice(0,4).map((r,i)=>"<p style='margin-top:12px'><b>Recommandation "+(i+1)+" — "+r.t+"</b> (priorité "+r.prio+") : gain "+fmt0(r.gain)+" DH/an, investissement estimé "+(r.inv>0?fmt0(r.inv)+" DH":"0 DH")+", retour "+recRetour(r)+".<br>"+r.etapes.map((e,j)=>(j+1)+") "+e).join("<br>")+"</p>").join("")+
-    "<p class='small' style='margin-top:12px'>Investissement batterie estimé à "+(S.prixKvar>0?S.prixKvar:150)+" DH/kVAr installé (modifiable dans les paramètres de simulation). Les gains des scénarios ne s'additionnent pas entre eux.</p>";
+    recs.slice(0,4).map((r,i)=>"<p style='margin-top:12px'><b>Recommandation "+(i+1)+" — "+r.t+"</b> (priorité "+r.prio+") : gain "+fmt0(r.gain)+" DH/an, investissement estimé "+(r.inv>0?fmt0(r.inv)+" DH":"0 DH")+", retour "+recRetour(r)+".<br>"+r.etapes.map((e,j)=>(j+1)+") "+e).join("<br>")+"<br><i>"+r.note+"</i></p>").join("")+
+    "<p class='small' style='margin-top:12px'>Investissement batterie estimé à "+((Number.isFinite(S.prixKvar)&&S.prixKvar>=0)?S.prixKvar:150)+" DH/kVAr installé (modifiable dans les paramètres de simulation). Les gains des scénarios ne s'additionnent pas entre eux ; la majoration évitée s'ajoute au gain puissance.</p>";
 
   drawCharts();
 }
@@ -913,7 +924,7 @@ const deb=()=>{clearTimeout(window._t);window._t=setTimeout(render,140);};
 $("#ps-num").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(!isNaN(v)&&v>0){S.ps=v;deb();}});
 $("#target-num").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(!isNaN(v)&&v>0&&v<1){S.target=v;deb();}});
 $("#mig-num").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(!isNaN(v)&&v>=0&&v<=100){S.migration=v/100;deb();}});
-$("#kvar-num").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(!isNaN(v)&&v>=0){S.prixKvar=v;deb();}});
+$("#kvar-num").addEventListener("input",e=>{const v=parseFloat(e.target.value);if(Number.isFinite(v)&&v>=0&&v<=100000){S.prixKvar=v;deb();}});
 $("#seuil-sel").addEventListener("change",e=>{S.contract.seuil=parseFloat(e.target.value);
   const cf=document.querySelector('[data-c="seuil"]');if(cf)cf.value=S.contract.seuil;render();});
 $("#bonif-chk").addEventListener("change",e=>{S.contract.bonification=e.target.checked;
