@@ -1517,10 +1517,16 @@ function showPdfPreview(result,name){
   if(contract&&(contract.pf!==undefined||contract.price_hp!==undefined)){
     h+='<p style="margin-top:10px"><label><input type="checkbox" id="pdf-contract-chk" checked> Mettre à jour le contrat avec les tarifs de la facture (PS '+(contract.ps||"—")+' kVA, Pf '+(contract.pf!==undefined?fmt(contract.pf):"—")+' DH/kVA/an, HP '+(contract.price_hp!==undefined?String(contract.price_hp).replace(".",","):"—")+' / HPL '+(contract.price_hpl!==undefined?String(contract.price_hpl).replace(".",","):"—")+' / HC '+(contract.price_hc!==undefined?String(contract.price_hc).replace(".",","):"—")+' DH/kWh)</label></p>';
   }
+  if(rows.length<12){
+    h+='<p class="small" style="margin-top:10px">Ce PDF contient <b>'+rows.length+' mois sur 12</b>. Les mois absents gardent leurs valeurs actuelles, sauf si vous cochez la case ci-dessous.</p>';
+    h+='<p style="margin-top:6px"><label><input type="checkbox" id="pdf-zero-chk"> Mettre à zéro les mois absents du PDF (année incomplète : seuls les mois du PDF comptent)</label></p>';
+  }
   h+='<p style="margin-top:10px"><button class="primary" id="btn-pdf-apply">Importer ces valeurs</button> <button id="btn-pdf-cancel">Annuler</button></p>';
   pv.innerHTML=h;
   $("#btn-pdf-apply").onclick=()=>{
     const useContract=contract&&$("#pdf-contract-chk")&&$("#pdf-contract-chk").checked;
+    const zeroAbsent=$("#pdf-zero-chk")&&$("#pdf-zero-chk").checked;
+    if(zeroAbsent){const present=new Set(pdfPending.rows.map(r=>r.mois));S.months.forEach((m,i)=>{if(!present.has(i))S.months[i]={hp:0,hpl:0,hc:0,q:0,im:0,cos_f:null};});}
     pdfPending.rows.forEach(r=>{S.months[r.mois]={hp:r.hp,hpl:r.hpl,hc:r.hc,q:r.q,im:r.im,cos_f:r.cos_f};});
     if(useContract){
       if(contract.ps)S.contract.ps=contract.ps;
@@ -1535,8 +1541,9 @@ function showPdfPreview(result,name){
       if(contract.ps)S.ps=contract.ps;
     }
     selMonth=0;pdfPending=null;pv.innerHTML="";
-    $("#import-msg").textContent=rows.length+" mois importés depuis "+name+(useContract?", contrat mis à jour":"")+". Contrôlez les valeurs dans le tableau ci-dessous, puis regardez l'onglet Aperçu.";
-    buildData();render();};
+    $("#import-msg").textContent=rows.length+" mois importés depuis "+name+(useContract?", contrat mis à jour":"")+(zeroAbsent?", mois absents mis à zéro":"")+". Toutes les pages sont recalculées : Aperçu, Facture, Optimisation, Compensation, Recommandations et Rapport.";
+    buildData();render();
+    document.querySelector('[data-view="apercu"]').click();};
   $("#btn-pdf-cancel").onclick=()=>{pdfPending=null;pv.innerHTML="";$("#import-msg").textContent="Import PDF annulé.";};
 }
 async function importPdf(file){
