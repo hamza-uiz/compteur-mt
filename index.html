@@ -158,6 +158,7 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
     <button class="primary" id="btn-import">Importer des données</button>
     <button id="btn-save-project">Enregistrer le projet</button>
     <button id="btn-print">Imprimer le rapport</button>
+    <button id="btn-pdf">Télécharger le PDF</button>
     <div class="site" id="side-site"></div>
   </div>
 </aside>
@@ -281,9 +282,9 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
   <section class="view" id="view-donnees">
     <div class="card"><h2>Importer une facture</h2>
       <div class="drop" id="drop">
-        <p><b>Glissez un fichier Excel (.xlsx), CSV ou un projet JSON ici</b>, ou</p>
+        <p><b>Glissez un fichier Excel (.xlsx), PDF, CSV ou un projet JSON ici</b>, ou</p>
         <button class="primary" id="btn-file">Choisir un fichier</button>
-        <input type="file" id="file-input" accept=".csv,.txt,.json,.xlsx" hidden>
+        <input type="file" id="file-input" accept=".csv,.txt,.json,.xlsx,.pdf" hidden>
         <p class="small" style="margin-top:10px">Excel accepté : première feuille, une ligne par mois, colonnes dans cet ordre (l'en-tête est ignoré automatiquement) :<br>
         <span class="num">Mois ; HP ; HPL ; HC ; Q ; IM ; cos φ facture (optionnel)</span><br>
         Séparateurs acceptés : point-virgule, virgule ou tabulation. Vous pouvez aussi coller des cellules copiées depuis Excel ci-dessous.</p>
@@ -294,6 +295,7 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
       <button id="btn-template">Télécharger le modèle CSV</button>
       <button id="btn-demo">Recharger l'exemple XYZ 2011</button></p>
       <p class="small" id="import-msg"></p>
+      <div id="pdf-preview"></div>
     </div>
 
     <div class="card"><h2>Relevés mensuels</h2>
@@ -320,6 +322,7 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
 
   <!-- RAPPORT -->
   <section class="view" id="view-rapport">
+    <div class="card no-print"><button class="primary" id="btn-pdf2">Télécharger le rapport en PDF</button> <span class="small">Fichier PDF généré directement, prêt à envoyer ou à imprimer.</span></div>
     <div class="card"><div id="report"></div></div>
   </section>
 </div></div>
@@ -885,8 +888,210 @@ function rowsToNums(rows){
   return rows.map(cells=>cells.map(x=>parseFloat(String(x).replace(/\s/g,"").replace(",",".")))
     .filter(x=>!isNaN(x))).filter(nums=>nums.length>=5);
 }
+
+/* ===== import PDF sans bibliothèque : extraction de texte + détection des relevés ===== */
+function pdfLatin1(u8){let s="";for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return s;}
+async function pdfInflate(bytes){
+  for(const mode of ["deflate","deflate-raw"]){
+    try{const ds=new DecompressionStream(mode);
+      return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer());}
+    catch(e){}
+  }
+  return null;
+}
+function pdfUnescape(str){
+  let out="";
+  for(let i=0;i<str.length;i++){
+    const ch=str[i];
+    if(ch==="\\"&&i+1<str.length){const n=str[++i];
+      if(n==="n")out+="\n";else if(n==="r")out+="\r";else if(n==="t")out+="\t";
+      else if(n>="0"&&n<="7"){let oct=n;while(oct.length<3&&str[i+1]>="0"&&str[i+1]<="7")oct+=str[++i];out+=String.fromCharCode(parseInt(oct,8));}
+      else out+=n;
+    } else out+=ch;
+  }
+  return out;
+}
+function pdfHexToStr(hex){
+  hex=hex.replace(/\s/g,"");let out="";
+  for(let i=0;i+1<hex.length;i+=2)out+=String.fromCharCode(parseInt(hex.substr(i,2),16));
+  return out;
+}
+function pdfCmapAdd(map,text){
+  const hexU=h=>{let o="";for(let i=0;i+3<h.length;i+=4)o+=String.fromCharCode(parseInt(h.substr(i,4),16));return o;};
+  let m;
+  const bf=/beginbfchar([\s\S]*?)endbfchar/g;
+  while((m=bf.exec(text))){const re=/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;let x;
+    while((x=re.exec(m[1])))map[parseInt(x[1],16)]=hexU(x[2]);}
+  const br=/beginbfrange([\s\S]*?)endbfrange/g;
+  while((m=br.exec(text))){const re=/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:<([0-9A-Fa-f]+)>|\[([^\]]*)\])/g;let x;
+    while((x=re.exec(m[1]))){const a=parseInt(x[1],16),b=parseInt(x[2],16);
+      if(x[3]){const c=parseInt(x[3],16);for(let k=a;k<=b;k++)map[k]=String.fromCharCode(c+(k-a));}
+      else if(x[4]){const parts=x[4].match(/<([0-9A-Fa-f]+)>/g)||[];parts.forEach((pp,i)=>{map[a+i]=hexU(pp.replace(/[<>]/g,""));});}}}
+}
+function pdfDecodeStr(str,cmap){
+  let out=null;
+  if(str.length>=2&&str.length%2===0){
+    let hits=0,total=str.length/2,o="";
+    for(let i=0;i<str.length;i+=2){const code=(str.charCodeAt(i)<<8)|str.charCodeAt(i+1);
+      if(cmap[code]!==undefined){hits++;o+=cmap[code];}else o+=str[i+1];}
+    if(hits>=Math.max(1,total*0.4))out=o;
+  }
+  if(out===null)out=str.indexOf("\x00")>=0?str.replace(/\x00/g,""):str;
+  if(/[\u00c3\u00c2\u00cf]/.test(out)){
+    try{const bytes=new Uint8Array(out.length);for(let i=0;i<out.length;i++)bytes[i]=out.charCodeAt(i)&255;
+      const dec=new TextDecoder("utf-8").decode(bytes);
+      if(dec.indexOf("\ufffd")<0)out=dec;}catch(e){}
+  }
+  return out;
+}
+function pdfFixUtf8(t){
+  if(!/[\u00c3\u00c2\u00cf\u2030]/.test(t))return t;
+  const rev={0x20AC:0x80,0x201A:0x82,0x0192:0x83,0x201E:0x84,0x2026:0x85,0x2020:0x86,0x2021:0x87,0x02C6:0x88,0x2030:0x89,0x0160:0x8A,0x2039:0x8B,0x0152:0x8C,0x017D:0x8E,0x2018:0x91,0x2019:0x92,0x201C:0x93,0x201D:0x94,0x2022:0x95,0x2013:0x96,0x2014:0x97,0x02DC:0x98,0x2122:0x99,0x0161:0x9A,0x203A:0x9B,0x0153:0x9C,0x017E:0x9E,0x0178:0x9F};
+  try{const bytes=new Uint8Array(t.length);
+    for(let i=0;i<t.length;i++){const c=t.charCodeAt(i);bytes[i]=c<256?c:(rev[c]!==undefined?rev[c]:63);}
+    const dec=new TextDecoder("utf-8").decode(bytes);
+    if(dec.indexOf("\ufffd")<0)return dec;}catch(e){}
+  return t;
+}
+function pdfContentItems(text,cmap){
+  const items=[];let x=0,y=0,stack=[];
+  let i=0;const n=text.length;
+  function emit(t){t=pdfFixUtf8(t||"");if(t.trim())items.push({x,y,t});}
+  while(i<n){
+    const ch=text[i];
+    if(ch==="("){let j=i+1,depth=1,raw="";
+      while(j<n&&depth>0){const c=text[j];if(c==="\\"){raw+=c+(text[j+1]||"");j+=2;continue;}if(c==="(")depth++;if(c===")"){depth--;if(depth===0)break;}raw+=c;j++;}
+      stack.push({s:pdfDecodeStr(pdfUnescape(raw),cmap)});i=j+1;continue;}
+    if(ch==="<"&&text[i+1]!=="<"){const j=text.indexOf(">",i);if(j<0)break;
+      stack.push({s:pdfDecodeStr(pdfHexToStr(text.slice(i+1,j)),cmap)});i=j+1;continue;}
+    if(ch==="["){let j=i+1,parts=[],cur="";
+      while(j<n&&text[j]!=="]"){const c=text[j];
+        if(c==="("){let k=j+1,depth=1,raw="";while(k<n&&depth>0){const cc=text[k];if(cc==="\\"){raw+=cc+(text[k+1]||"");k+=2;continue;}if(cc==="(")depth++;if(cc===")"){depth--;if(depth===0)break;}raw+=cc;k++;}parts.push(pdfDecodeStr(pdfUnescape(raw),cmap));j=k+1;continue;}
+        if(c==="<"&&text[j+1]!=="<"){const k=text.indexOf(">",j);parts.push(pdfDecodeStr(pdfHexToStr(text.slice(j+1,k)),cmap));j=k+1;continue;}
+        if(c==="-"||(c>="0"&&c<="9")){let num="";while(j<n&&/[0-9.\-]/.test(text[j]))num+=text[j++];const v=parseFloat(num);if(v<-120)parts.push(" ");continue;}
+        j++;}
+      stack.push({s:parts.join("")});i=j+1;continue;}
+    if(ch==="/"||/[A-Za-z0-9.\-+']/.test(ch)){
+      let j=i;while(j<n&&!/\s/.test(text[j])&&text[j]!=="("&&text[j]!=="<"&&text[j]!=="[")j++;
+      const tok=text.slice(i,j);i=j;
+      if(/^-?\d*\.?\d+$/.test(tok)){stack.push({n:parseFloat(tok)});continue;}
+      if(tok[0]==="/"){stack.push({s:""});continue;}
+      const nums=stack.filter(o=>o.n!==undefined).map(o=>o.n);
+      const strs=stack.filter(o=>o.s!==undefined).map(o=>o.s);
+      if(tok==="Tj"||tok==="'"||tok==='"')emit(strs[strs.length-1]||"");
+      else if(tok==="TJ")emit(strs.join(""));
+      else if(tok==="Tm"&&nums.length>=6){x=nums[4];y=nums[5];}
+      else if((tok==="Td"||tok==="TD")&&nums.length>=2){x+=nums[0];y+=nums[1];}
+      else if(tok==="T*")y-=12;
+      else if(tok==="BT"){x=0;y=0;}
+      stack=[];continue;}
+    i++;
+  }
+  return items;
+}
+async function extractPdfLines(buf){
+  const u8=new Uint8Array(buf),raw=pdfLatin1(u8);
+  const streams=[];const re=/stream\r?\n([\s\S]*?)\r?\nendstream/g;let m;
+  while((m=re.exec(raw))){
+    const dict=raw.slice(Math.max(0,m.index-600),m.index);
+    let bytes=new Uint8Array(m[1].length);
+    for(let i=0;i<m[1].length;i++)bytes[i]=m[1].charCodeAt(i)&255;
+    if(/FlateDecode/.test(dict)){const inf=await pdfInflate(bytes);if(inf)bytes=inf;}
+    streams.push(pdfLatin1(bytes));
+  }
+  const cmap={};
+  streams.forEach(st=>{if(/beginbf/.test(st))pdfCmapAdd(cmap,st);});
+  const lines=[];
+  streams.forEach(st=>{
+    if(!/BT/.test(st)||!/(Tj|TJ)/.test(st))return;
+    const items=pdfContentItems(st,cmap);
+    items.sort((a,b)=>b.y-a.y||a.x-b.x);
+    let cur=null;
+    items.forEach(it=>{
+      if(!cur||Math.abs(it.y-cur.y)>3){cur={y:it.y,parts:[]};lines.push(cur);}
+      cur.parts.push(it.t);
+    });
+  });
+  return lines.map(l=>pdfFixUtf8(l.parts.join(" ")).replace(/\s+/g," ").trim()).filter(Boolean);
+}
+const PDF_MOIS=[["janvier","janv"],["fevrier","fevr"],["mars"],["avril","avr"],["mai"],["juin"],["juillet","juil"],["aout"],["septembre","sept"],["octobre","oct"],["novembre","nov"],["decembre","dec"]];
+function pdfNorm(t){return String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
+function pdfNums(t){
+  const out=[];const re=/-?\d{1,3}(?:[\s\u202f]\d{3})+(?:[.,]\d+)?|-?\d+(?:[.,]\d+)?/g;let m;
+  while((m=re.exec(t))){const v=parseFloat(m[0].replace(/[\s\u202f]/g,"").replace(",","."));if(!isNaN(v))out.push(v);}
+  return out;
+}
+function pdfRowsFromLines(lines){
+  let order=["hp","hpl","hc","q","im","cos"];
+  for(const ln of lines){const t=pdfNorm(ln);
+    if(/\bhp\b/.test(t)&&/\bhpl\b/.test(t)&&/\bhc\b/.test(t)){
+      const cand=[["hp",t.search(/\bhp\b/)],["hpl",t.search(/\bhpl\b/)],["hc",t.search(/\bhc\b/)],
+        ["q",Math.max(t.search(/\bq\b/),t.search(/reactive/))],["im",Math.max(t.search(/\bim\b/),t.search(/maximale|appelee/))],
+        ["cos",t.search(/cos/)]].filter(c=>c[1]>=0).sort((a,b)=>a[1]-b[1]).map(c=>c[0]);
+      if(cand.length>=5)order=cand;
+      break;}}
+  const rows=[];
+  lines.forEach(ln=>{
+    const t=pdfNorm(ln);
+    let mi=-1;
+    for(let k=0;k<12;k++){if(PDF_MOIS[k].some(nm=>new RegExp("\\b"+nm+"\\b").test(t))){mi=k;break;}}
+    if(mi<0)return;
+    const nums=pdfNums(ln);
+    if(nums.length<5)return;
+    const row={mois:mi,hp:0,hpl:0,hc:0,q:0,im:0,cos_f:null};
+    order.forEach((f,i)=>{if(nums[i]!==undefined){if(f==="cos")row.cos_f=(nums[i]>0&&nums[i]<=1)?nums[i]:null;else row[f]=nums[i];}});
+    if(row.cos_f===null){const c=nums.find(v=>v>0.5&&v<=1);if(c!==undefined)row.cos_f=c;}
+    if(!rows.some(r=>r.mois===mi))rows.push(row);
+  });
+  if(rows.length>=2)return rows.sort((a,b)=>a.mois-b.mois);
+  const all=lines.join(" \n "), t=pdfNorm(all);
+  function grab(re){const m=t.match(re);return m?pdfNums(m[0])[0]:undefined;}
+  const hp=grab(/(?:pointe|\bhp\b)[^0-9]{0,40}[\d][\d\s\u202f]*(?:[.,]\d+)?/);
+  const hpl=grab(/(?:pleines|\bhpl\b)[^0-9]{0,40}[\d][\d\s\u202f]*(?:[.,]\d+)?/);
+  const hc=grab(/(?:creuses|\bhc\b)[^0-9]{0,40}[\d][\d\s\u202f]*(?:[.,]\d+)?/);
+  const q=grab(/(?:reactive|\bq\b)[^0-9]{0,40}[\d][\d\s\u202f]*(?:[.,]\d+)?/);
+  const im=grab(/(?:maximale|appelee|\bim\b)[^0-9]{0,40}[\d][\d\s\u202f]*(?:[.,]\d+)?/);
+  const cosM=t.match(/cos[^0-9]{0,20}(0[.,]\d{2,3})/);
+  let mi=0;
+  for(let k=0;k<12;k++){if(PDF_MOIS[k].some(nm=>new RegExp("\\b"+nm+"\\b").test(t))){mi=k;break;}}
+  const dm=t.match(/\b\d{1,2}[\/\-](\d{1,2})[\/\-]20\d\d/);if(dm)mi=Math.min(11,Math.max(0,+dm[1]-1));
+  if(hp!==undefined&&hpl!==undefined&&hc!==undefined)
+    return [{mois:mi,hp,hpl,hc,q:q||0,im:im||0,cos_f:cosM?parseFloat(cosM[1].replace(",",".")):null}];
+  return rows;
+}
+let pdfPending=null;
+function showPdfPreview(rows,name){
+  pdfPending=rows;
+  const pv=$("#pdf-preview");
+  let h='<div class="alert warn" style="margin-top:12px"><b>PDF lu : '+rows.length+' mois détecté'+(rows.length>1?"s":"")+' dans '+name+'.</b> Vérifiez les valeurs, puis importez.</div>';
+  h+='<table><thead><tr><th>Mois</th><th>HP</th><th>HPL</th><th>HC</th><th>Q</th><th>IM</th><th>cos φ</th></tr></thead><tbody>';
+  rows.forEach(r=>{h+="<tr><td>"+MOIS[r.mois]+"</td><td>"+fmt0(r.hp)+"</td><td>"+fmt0(r.hpl)+"</td><td>"+fmt0(r.hc)+"</td><td>"+fmt0(r.q)+"</td><td>"+fmt0(r.im)+"</td><td>"+(r.cos_f!==null?r.cos_f.toFixed(3).replace(".",","):"—")+"</td></tr>";});
+  h+='</tbody></table><p style="margin-top:10px"><button class="primary" id="btn-pdf-apply">Importer ces valeurs</button> <button id="btn-pdf-cancel">Annuler</button></p>';
+  pv.innerHTML=h;
+  $("#btn-pdf-apply").onclick=()=>{
+    pdfPending.forEach(r=>{S.months[r.mois]={hp:r.hp,hpl:r.hpl,hc:r.hc,q:r.q,im:r.im,cos_f:r.cos_f};});
+    selMonth=0;pdfPending=null;pv.innerHTML="";
+    $("#import-msg").textContent=rows.length+" mois importés depuis "+name+". Contrôlez les valeurs dans le tableau ci-dessous, puis regardez l'onglet Aperçu.";
+    buildData();render();};
+  $("#btn-pdf-cancel").onclick=()=>{pdfPending=null;pv.innerHTML="";$("#import-msg").textContent="Import PDF annulé.";};
+}
+async function importPdf(file){
+  $("#import-msg").textContent="Lecture du PDF en cours…";
+  try{
+    const lines=await extractPdfLines(await file.arrayBuffer());
+    const rows=pdfRowsFromLines(lines);
+    if(!rows.length){
+      $("#import-msg").textContent="PDF lu, mais aucun relevé reconnu. Si le PDF est un scan (image), il ne contient pas de texte : utilisez Excel/CSV ou le collage ci-dessous.";
+      return;}
+    showPdfPreview(rows,file.name);
+  }catch(e){
+    $("#import-msg").textContent="Lecture PDF impossible : "+e.message+". Essayez Excel/CSV ou le collage ci-dessous.";
+  }
+}
+
 function handleFile(file){
   if(!file)return;
+  if(file.name.toLowerCase().endsWith(".pdf")){importPdf(file);return;}
   if(file.name.toLowerCase().endsWith(".xlsx")){
     file.arrayBuffer().then(async buf=>{
       try{const rows=rowsToNums(await parseXlsx(buf));applyRows(rows,file.name);}
@@ -948,6 +1153,76 @@ function saveProject(){download("projet-compteur-mt.json",JSON.stringify(S,null,
 $("#btn-json").onclick=saveProject;$("#btn-save-project").onclick=saveProject;
 function printReport(){document.querySelector('[data-view="rapport"]').click();setTimeout(()=>window.print(),150);}
 $("#btn-print").onclick=printReport;$("#btn-print2").onclick=printReport;
+/* ===== export PDF natif (hors ligne, sans bibliothèque) ===== */
+function pdfEsc(t){return String(t).replace(/φ/g,"phi").replace(/€/g,"\u0080").replace(/[–—]/g,"-").replace(/≤/g,"<=").replace(/≥/g,">=").replace(/×/g,"x").replace(/Σ/g,"Somme ").replace(/²/g,"2").replace(/[\u202f\u00a0]/g," ").replace(/[()\\]/g,m=>"\\"+m).replace(/[^\x00-\xff]/g,"?");}
+function buildPdfBlob(){
+  const d=computeAll(S), c=S.contract, recs=buildRecs(d,c);
+  const pages=[]; let ops=[], y=0;
+  const ML=48, MR=547;
+  function newPage(){ if(ops.length)pages.push(ops); ops=[]; y=800;
+    ops.push("BT /F2 9 Tf 48 822 Td (Compteur MT - Rapport d'analyse de facture moyenne tension) Tj ET");
+    ops.push("0.6 g 48 814 m 547 814 l S 0 g"); }
+  function need(h){ if(y-h<60)newPage(); }
+  function txt(t,size,bold,x){ size=size||10; need(size+6); ops.push("BT /"+(bold?"F2":"F1")+" "+size+" Tf "+(x||ML)+" "+y+" Td ("+pdfEsc(t)+") Tj ET"); y-=size+5; }
+  function wrap(t,size,bold){ size=size||10; const max=Math.floor((MR-ML)/(size*0.5)); let line="";
+    String(t).split(/\s+/).forEach(w=>{ if((line+" "+w).trim().length>max){txt(line.trim(),size,bold);line=w;} else line+=" "+w; });
+    if(line.trim())txt(line.trim(),size,bold); }
+  function gap(h){ y-=h||6; }
+  function row(cols,size,bold){ need(14); cols.forEach(([x,v])=>{ ops.push("BT /"+(bold?"F2":"F1")+" "+(size||8)+" Tf "+x+" "+y+" Td ("+pdfEsc(v)+") Tj ET"); }); y-=13; }
+  const fr=x=>String(x).replace(".",",");
+  newPage();
+  txt("Rapport d'analyse - facture moyenne tension",16,true); gap(2);
+  txt("Généré le "+new Date().toLocaleDateString("fr-FR")+" par Compteur MT",10,false); gap(8);
+  txt("1. Contrat",12,true);
+  txt("Puissance souscrite : "+c.ps+" kVA    Prime fixe : "+fr(c.pf)+" DH/kVA/an",10,false);
+  txt("Prix énergie (DH/kWh) : HP "+fr(c.price_hp)+" - HPL "+fr(c.price_hpl)+" - HC "+fr(c.price_hc),10,false);
+  txt("Seuil cos phi : "+fr(c.seuil)+(c.bonification?" (bonification activée)":"")+"    Objectif cos phi : "+fr(S.target),10,false);
+  txt("TVA énergie "+fr(Math.round(c.tva_energy*100))+"% - entretien "+fr(Math.round(c.tva_entretien*100))+"% - location "+fr(Math.round(c.tva_location*100))+"%",10,false); gap(8);
+  txt("2. Résultats annuels",12,true);
+  txt("Énergie totale : "+fmt0(d.totalP)+" kWh    Facteur de puissance annuel : "+fr(d.cosYear.toFixed(3)),10,false);
+  txt("RC "+fmt(d.tot.rc)+" DH - RP "+fmt(d.tot.rp)+" DH - RDPS "+fmt(d.tot.rdps)+" DH - Majoration "+fmt(d.tot.maj)+" DH",10,false);
+  txt("Total HT : "+fmt(d.tot.ht)+" DH    TVA : "+fmt(d.tot.tva)+" DH    Total TTC : "+fmt(d.tot.ttc)+" DH",10,true);
+  txt("Prix moyen : "+fr(d.prixMoyen.toFixed(4))+" DH/kWh",10,false); gap(8);
+  txt("3. Facture mois par mois",12,true);
+  row([[ML,"Mois"],[132,"Énergie"],[196,"cos phi"],[236,"PA"],[278,"RC"],[336,"RP"],[388,"RDPS"],[438,"Maj."],[488,"TTC"]],8,true);
+  d.rows.forEach(r=>row([[ML,r.name],[132,fmt0(r.p)],[196,fr(r.cosF.toFixed(3))],[236,fmt0(r.pa)],[278,fmt0(r.rc)],[336,fmt0(r.rp)],[388,fmt0(r.rdps)],[438,fmt0(r.maj)],[488,fmt0(r.ttc)]],8,false));
+  row([[ML,"Total"],[132,fmt0(d.totalP)],[278,fmt0(d.tot.rc)],[336,fmt0(d.tot.rp)],[388,fmt0(d.tot.rdps)],[438,fmt0(d.tot.maj)],[488,fmt0(d.tot.ttc)]],8,true);
+  gap(8);
+  txt("4. Optimisation",12,true);
+  txt("PS optimale (sans compensation) : "+d.opt.rep+" kVA (zone "+d.opt.zone[0]+"-"+d.opt.zone[1]+") - gain "+fmt0(d.curCost-d.opt.best)+" DH/an",10,false);
+  txt("PS optimale après compensation à "+fr(S.target)+" : "+d.optC.rep+" kVA - gain total "+fmt0(d.curCost-d.optC.best)+" DH/an",10,false);
+  if(d.battery.gradin>0){ const b=d.battery, br=d.rows[b.month];
+    txt("Batterie : mois dimensionnant "+br.name+", Qc "+fmt0(b.qc)+" kVArh, heures équivalentes "+fr(b.hours.toFixed(1))+" h",10,false);
+    txt("Batterie calculée : "+fr(b.kvar.toFixed(1))+" kVAr - gradin standard retenu : "+b.gradin+" kVAr",10,false); }
+  gap(8);
+  txt("5. Recommandations classées par gain",12,true);
+  if(!recs.length)txt("Aucune recommandation rentable avec les réglages actuels.",10,false);
+  recs.forEach((r,i)=>{ gap(4); txt((i+1)+". "+r.t+" - Priorité "+r.prio,11,true);
+    txt("Gain : +"+fmt0(r.gain)+" DH/an - Investissement estimé : "+fmt0(r.inv)+" DH - Retour : "+recRetour(r),10,false);
+    r.etapes.forEach(e=>wrap("- "+e,10,false)); if(r.note)wrap(r.note,9,false); });
+  gap(10);
+  wrap("Formules : RC = Somme prix x consommation - RP = Pf/12 x PS - RDPS = 1,5 x Pf/12 x (PA - PS) - Majoration = 2 x (seuil - cos phi) x base - PA = IM / cos phi - Batterie : Qc = P x (tan phi1 - tan phi2), dimensionnée sur le mois de Qc maximal.",8,false);
+  pages.push(ops);
+  let pdf="%PDF-1.4\n"; const offs=[];
+  function obj(n,body){ offs[n]=pdf.length; pdf+=n+" 0 obj\n"+body+"\nendobj\n"; }
+  const nPages=pages.length, font1=3+nPages*2, font2=font1+1;
+  obj(1,"<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2,"<< /Type /Pages /Kids ["+pages.map((_,i)=>(3+i*2)+" 0 R").join(" ")+"] /Count "+nPages+" >>");
+  pages.forEach((pg,i)=>{ const pn=3+i*2, cn=pn+1, stream=pg.join("\n");
+    obj(pn,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 "+font1+" 0 R /F2 "+font2+" 0 R >> >> /Contents "+cn+" 0 R >>");
+    obj(cn,"<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream"); });
+  obj(font1,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+  obj(font2,"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  const xref=pdf.length, total=font2+1;
+  pdf+="xref\n0 "+total+"\n0000000000 65535 f \n";
+  for(let i=1;i<total;i++)pdf+=String(offs[i]).padStart(10,"0")+" 00000 n \n";
+  pdf+="trailer\n<< /Size "+total+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF";
+  const bytes=new Uint8Array(pdf.length); for(let i=0;i<pdf.length;i++)bytes[i]=pdf.charCodeAt(i)&255;
+  return new Blob([bytes],{type:"application/pdf"});
+}
+function downloadPdf(){ const a=document.createElement("a"); a.href=URL.createObjectURL(buildPdfBlob()); a.download="compteur-mt-rapport.pdf"; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},400); }
+$("#btn-pdf").onclick=downloadPdf; $("#btn-pdf2").onclick=downloadPdf;
+
 window.addEventListener("resize",drawCharts);
 window.addEventListener("load",()=>requestAnimationFrame(drawCharts));
 buildData();render();
