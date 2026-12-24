@@ -161,6 +161,7 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
     <button data-view="compensation"><span class="no">05</span>Compensation</button>
     <button data-view="donnees"><span class="no">06</span>Données et contrat</button>
     <button data-view="rapport"><span class="no">07</span>Rapport</button>
+    <button data-view="assistant"><span class="no">08</span>Assistant IA</button>
   </nav>
   <div class="side-foot">
     <button class="primary" id="btn-import">Importer des données</button>
@@ -346,6 +347,41 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
     <div class="card empty-note"><h2>Aucune facture importée</h2><p>Cette page se remplira dès qu'une facture sera importée dans « 06 Données et contrat ».</p></div>
     <div class="card no-print"><button class="primary" id="btn-pdf2">Télécharger le rapport en PDF</button> <span class="small">Fichier PDF généré directement, prêt à envoyer ou à imprimer.</span></div>
     <div class="card"><div id="report"></div></div>
+  </section>
+
+  <!-- ASSISTANT IA -->
+  <section class="view" id="view-assistant">
+    <div class="card"><h2>Assistant IA — vos clés, vos crédits</h2>
+      <p class="small">Les calculs restent faits par le moteur de l'application. L'IA explique et rédige à partir des résultats calculés, sans inventer de chiffres. Aucun appel n'est envoyé sans votre clic. Vos clés restent dans ce navigateur (stockage local), jamais dans le code ni sur GitHub.</p>
+      <div class="controls">
+        <label>Fournisseur<span class="row"><select id="ai-provider" style="font-size:16px;padding:6px">
+          <option value="deepseek">DeepSeek — explications (le moins cher)</option>
+          <option value="anthropic">Claude — rédaction et factures scannées</option>
+        </select></span></label>
+        <label>Clé DeepSeek<span class="row"><input type="password" id="ai-key-deepseek" placeholder="sk-..." style="width:260px"></span></label>
+        <label>Clé Claude (Anthropic)<span class="row"><input type="password" id="ai-key-anthropic" placeholder="sk-ant-..." style="width:260px"></span></label>
+      </div>
+      <p class="small">Collez chaque clé une seule fois : elle est mémorisée dans ce navigateur. Pour l'effacer, videz le champ.</p>
+    </div>
+    <div class="card"><h2>Actions rapides</h2>
+      <p>
+        <button class="ai-quick" data-q="Explique pourquoi le mois le plus cher coûte autant, avec les chiffres du résumé.">Pourquoi ce mois est cher ?</button>
+        <button class="ai-quick" data-q="Rédige en français le paragraphe des recommandations pour le rapport, à partir des recommandations calculées.">Rédiger les recommandations</button>
+        <button class="ai-quick" data-q="Compare les deux premières recommandations : laquelle faire en premier et pourquoi, avec gain, investissement et retour.">Comparer les décisions</button>
+        <button class="ai-quick" data-q="Prépare la réponse orale si le professeur demande pourquoi le seuil est 0,8 ici et 0,9 dans le cours.">Réponse au professeur (seuil)</button>
+      </p>
+      <label style="display:block;margin-top:10px">Votre question
+        <textarea id="ai-question" rows="3" style="width:100%" placeholder="Ex. : que se passe-t-il si je baisse la PS à 764 kVA ?"></textarea></label>
+      <p style="margin-top:10px"><button class="primary" id="ai-send">Demander à l'assistant</button>
+      <span class="small" id="ai-status"></span></p>
+      <div id="ai-answer" style="white-space:pre-wrap;line-height:1.7;margin-top:12px"></div>
+    </div>
+    <div class="card"><h2>Lire une facture scannée (Claude)</h2>
+      <p class="small">Pour une facture en image ou PDF scanné que l'import normal ne lit pas. Claude lit les valeurs, vous vérifiez avant application. Coût approximatif : 0,01 à 0,03 $ par page.</p>
+      <p><input type="file" id="ai-scan-file" accept="image/*"> <button id="ai-scan-btn">Lire avec Claude</button>
+      <span class="small" id="ai-scan-status"></span></p>
+      <div id="ai-scan-result" style="white-space:pre-wrap;line-height:1.7"></div>
+    </div>
   </section>
 </div></div>
 
@@ -1639,7 +1675,7 @@ function handleFile(file){
 $("#main-tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   document.querySelectorAll("#main-tabs button").forEach(x=>x.classList.toggle("on",x===b));
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="view-"+b.dataset.view));
-  const PT={apercu:["Aperçu","Décisions classées par gain, alertes et simulation"],facture:["Facture","Reconstitution mois par mois et inspecteur"],optimisation:["Optimisation","Puissance souscrite optimale et sensibilité"],compensation:["Compensation","Batterie de condensateurs et dimensionnement"],donnees:["Données et contrat","Import, relevés mensuels et paramètres"],recommandations:["Recommandations","Actions classées par gain, investissement et délai de retour"],rapport:["Rapport","Synthèse imprimable de l'analyse"]};
+  const PT={apercu:["Aperçu","Décisions classées par gain, alertes et simulation"],facture:["Facture","Reconstitution mois par mois et inspecteur"],optimisation:["Optimisation","Puissance souscrite optimale et sensibilité"],compensation:["Compensation","Batterie de condensateurs et dimensionnement"],donnees:["Données et contrat","Import, relevés mensuels et paramètres"],recommandations:["Recommandations","Actions classées par gain, investissement et délai de retour"],rapport:["Rapport","Synthèse imprimable de l'analyse"],assistant:["Assistant IA","Explications et rédaction à partir de vos résultats calculés"]};
   $("#page-title").textContent=PT[b.dataset.view][0];$("#page-sub").textContent=PT[b.dataset.view][1];
   drawCharts();});
 $("#chart-tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
@@ -1751,6 +1787,79 @@ $("#btn-pdf").onclick=downloadPdf; $("#btn-pdf2").onclick=downloadPdf;
 window.addEventListener("resize",drawCharts);
 window.addEventListener("load",()=>requestAnimationFrame(drawCharts));
 buildData();render();
+
+/* ===== Assistant IA (DeepSeek / Claude) — clés locales, appels sur clic uniquement ===== */
+function aiContext(){
+  const d=computeAll(S), c=S.contract;
+  const lines=[];
+  lines.push("Site : "+S.site+" ; PS testée "+S.ps+" kVA ; PS contrat "+c.ps+" kVA ; Pf "+c.pf+" DH/kVA/an ; seuil cos φ "+c.seuil+" ; bonification "+(c.bonification?"activée":"non")+" ; cos φ cible "+S.target);
+  lines.push("Prix DH/kWh : HP "+c.price_hp+" HPL "+c.price_hpl+" HC "+c.price_hc);
+  lines.push("Année : "+Math.round(d.totalP)+" kWh ; cos φ annuel "+d.cosYear.toFixed(3)+" ; TTC "+Math.round(d.tot.ttc)+" DH ; prix moyen "+d.prixMoyen.toFixed(4)+" DH/kWh");
+  d.rows.forEach(r=>{ if(r.p>0) lines.push(r.name+" : "+Math.round(r.p)+" kWh, cos φ "+r.cosF.toFixed(3)+", PA "+Math.round(r.pa)+" kVA, TTC "+Math.round(r.ttc)+" DH, majoration "+Math.round(r.maj)+" DH, dépassement "+Math.max(0,Math.round(r.pa-S.ps))+" kVA"); });
+  try{ buildRecs(d,c).slice(0,5).forEach((r,i)=>lines.push("Recommandation "+(i+1)+" : "+r.t+" ; gain "+Math.round(r.gain)+" DH/an ; investissement "+Math.round(r.inv||0)+" DH ; retour "+(r.retour||"—"))); }catch(e){}
+  return lines.join("\n");
+}
+const AI_SYS="Tu es l'assistant d'une application d'analyse de facture électrique moyenne tension (Maroc). Réponds en français simple, court, avec les chiffres fournis uniquement. N'invente aucun chiffre absent du résumé. Si une donnée manque, dis-le. Le moteur de calcul de l'application fait foi.";
+async function aiAsk(question){
+  const prov=$("#ai-provider").value;
+  const key=($("#ai-key-"+prov).value||"").trim();
+  if(!key) throw new Error("Collez d'abord votre clé "+(prov==="deepseek"?"DeepSeek":"Claude")+" ci-dessus.");
+  const prompt="Résumé calculé par l'application :\n"+aiContext()+"\n\nQuestion : "+question;
+  if(prov==="deepseek"){
+    const r=await fetch("https://api.deepseek.com/chat/completions",{method:"POST",
+      headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+      body:JSON.stringify({model:"deepseek-chat",max_tokens:700,temperature:0.3,
+        messages:[{role:"system",content:AI_SYS},{role:"user",content:prompt}]})});
+    const j=await r.json();
+    if(!r.ok) throw new Error((j.error&&j.error.message)||("Erreur DeepSeek "+r.status));
+    return j.choices[0].message.content;
+  }else{
+    const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",
+      headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:"claude-sonnet-4-5",max_tokens:700,temperature:0.3,system:AI_SYS,
+        messages:[{role:"user",content:prompt}]})});
+    const j=await r.json();
+    if(!r.ok) throw new Error((j.error&&j.error.message)||("Erreur Claude "+r.status));
+    return j.content.map(b=>b.text||"").join("");
+  }
+}
+["deepseek","anthropic"].forEach(p=>{
+  const el=$("#ai-key-"+p);
+  el.value=localStorage.getItem("compteurmt-key-"+p)||"";
+  el.addEventListener("change",()=>{const v=el.value.trim();
+    if(v)localStorage.setItem("compteurmt-key-"+p,v); else localStorage.removeItem("compteurmt-key-"+p);});
+});
+$("#ai-provider").value=localStorage.getItem("compteurmt-provider")||"deepseek";
+$("#ai-provider").addEventListener("change",e=>localStorage.setItem("compteurmt-provider",e.target.value));
+async function aiRun(q){
+  const st=$("#ai-status"), out=$("#ai-answer");
+  st.textContent="Envoi en cours…"; out.textContent="";
+  try{ out.textContent=await aiAsk(q); st.textContent=""; }
+  catch(e){ st.textContent=""; out.textContent="Erreur : "+e.message; }
+}
+$("#ai-send").onclick=()=>{const q=$("#ai-question").value.trim(); if(q)aiRun(q);};
+document.querySelectorAll(".ai-quick").forEach(b=>b.onclick=()=>aiRun(b.dataset.q));
+$("#ai-scan-btn").onclick=async()=>{
+  const f=$("#ai-scan-file").files[0], st=$("#ai-scan-status"), out=$("#ai-scan-result");
+  const key=($("#ai-key-anthropic").value||"").trim();
+  if(!f){st.textContent="Choisissez d'abord une image de facture.";return;}
+  if(!key){st.textContent="Collez d'abord votre clé Claude ci-dessus.";return;}
+  st.textContent="Lecture en cours…"; out.textContent="";
+  try{
+    const b64=await new Promise((res,rej)=>{const rd=new FileReader();
+      rd.onload=()=>res(String(rd.result).split(",")[1]); rd.onerror=rej; rd.readAsDataURL(f);});
+    const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",
+      headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:"claude-sonnet-4-5",max_tokens:900,temperature:0,
+        messages:[{role:"user",content:[
+          {type:"image",source:{type:"base64",media_type:f.type||"image/png",data:b64}},
+          {type:"text",text:"Lis cette facture électrique moyenne tension. Donne uniquement, ligne par ligne : mois, kWh heures de pointe (HP), kWh heures pleines (HPL), kWh heures creuses (HC), énergie réactive Q en kVArh, puissance maximale IM en kW, cos φ imprimé, puissance souscrite PS en kVA, prime fixe Pf. Si une valeur est illisible, écris ? à sa place. N'invente rien."}]}]})});
+    const j=await r.json();
+    if(!r.ok) throw new Error((j.error&&j.error.message)||("Erreur Claude "+r.status));
+    out.textContent=j.content.map(b=>b.text||"").join("")+"\n\nVérifiez ces valeurs, puis saisissez-les dans « 06 Données et contrat ».";
+    st.textContent="";
+  }catch(e){ st.textContent=""; out.textContent="Erreur : "+e.message; }
+};
 </script>
 </body>
 </html>
