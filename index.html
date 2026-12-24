@@ -351,7 +351,7 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
 </div></div>
 
 
-<!-- Assistant IA : bouton flottant + popup -->
+<!-- Aide : bouton flottant + popup -->
 <style>
 #ai-fab{position:fixed;right:18px;bottom:18px;z-index:999;width:56px;height:56px;border-radius:50%;border:none;background:linear-gradient(135deg,#1F4E79,#2a7ab8);cursor:pointer;box-shadow:0 6px 18px rgba(31,78,121,.45);display:flex;align-items:center;justify-content:center;transition:transform .15s}#ai-fab:hover{transform:scale(1.07)}
 #ai-fab:hover{background:#2a6396}
@@ -366,20 +366,20 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
 #ai-answer,#ai-scan-result{white-space:pre-wrap;line-height:1.65;font-size:14px;margin-top:10px}
 @media print{#ai-fab,#ai-popup{display:none!important}}
 </style>
-<button id="ai-fab" title="Assistant IA"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.4L12 15l-1.9-4.6L5.5 9l4.6-1.4z" fill="#fff" stroke="none"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="#fff" stroke="none"/></svg></button>
+<button id="ai-fab" title="Aide"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.4L12 15l-1.9-4.6L5.5 9l4.6-1.4z" fill="#fff" stroke="none"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="#fff" stroke="none"/></svg></button>
 <div id="ai-popup">
   <button id="ai-close" title="Fermer">✕</button>
-  <h3>Assistant IA <button id="ai-gear" title="Réglages" style="border:none;background:none;cursor:pointer;font-size:15px;color:#888">⚙</button></h3>
+  <h3>Aide <button id="ai-gear" title="Réglages" style="border:none;background:none;cursor:pointer;font-size:15px;color:#888">⚙</button></h3>
   <div id="ai-settings" style="display:none">
-  <label>Fournisseur</label>
+  <label>Service</label>
   <select id="ai-provider">
-    <option value="deepseek">DeepSeek — explications (le moins cher)</option>
-    <option value="anthropic">Claude — rédaction et factures scannées</option>
+    <option value="deepseek">Service 1</option>
+    <option value="anthropic">Service 2</option>
   </select>
-  <label>Clé DeepSeek</label>
-  <input type="password" id="ai-key-deepseek" placeholder="sk-...">
-  <label>Clé Claude (Anthropic)</label>
-  <input type="password" id="ai-key-anthropic" placeholder="sk-ant-...">
+  <label>Clé du service 1</label>
+  <input type="password" id="ai-key-deepseek" placeholder="clé...">
+  <label>Clé du service 2</label>
+  <input type="password" id="ai-key-anthropic" placeholder="clé...">
   <p class="small">Clés gardées dans ce navigateur uniquement. Aucun appel sans votre clic.</p>
   </div>
   <button class="ai-quick" data-q="Explique pourquoi le mois le plus cher coûte autant, avec les chiffres du résumé.">Pourquoi ce mois est cher ?</button>
@@ -390,10 +390,6 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
   <textarea id="ai-question" rows="3" placeholder="Ex. : que se passe-t-il si je baisse la PS à 764 kVA ?"></textarea>
   <p style="margin-top:10px"><button class="primary" id="ai-send">Demander</button> <span class="small" id="ai-status"></span></p>
   <div id="ai-answer"></div>
-  <label style="margin-top:16px">Facture scannée (image, lue par Claude)</label>
-  <input type="file" id="ai-scan-file" accept="image/*">
-  <p style="margin-top:8px"><button id="ai-scan-btn">Lire avec Claude</button> <span class="small" id="ai-scan-status"></span></p>
-  <div id="ai-scan-result"></div>
 </div>
 
 <footer>
@@ -1799,7 +1795,7 @@ window.addEventListener("resize",drawCharts);
 window.addEventListener("load",()=>requestAnimationFrame(drawCharts));
 buildData();render();
 
-/* ===== Assistant IA (DeepSeek / Claude) — clés locales, appels sur clic uniquement ===== */
+/* ===== Aide — clés locales, appels sur clic uniquement ===== */
 function aiContext(){
   const d=computeAll(S), c=S.contract;
   const lines=[];
@@ -1814,7 +1810,7 @@ const AI_SYS="Tu es l'assistant d'une application d'analyse de facture électriq
 async function aiAsk(question){
   const prov=$("#ai-provider").value;
   const key=($("#ai-key-"+prov).value||"").trim();
-  if(!key) throw new Error("Collez d'abord votre clé "+(prov==="deepseek"?"DeepSeek":"Claude")+" ci-dessus.");
+  if(!key) throw new Error("Ouvrez les réglages (⚙) et collez votre clé.");
   const prompt="Résumé calculé par l'application :\n"+aiContext()+"\n\nQuestion : "+question;
   if(prov==="deepseek"){
     const r=await fetch("https://api.deepseek.com/chat/completions",{method:"POST",
@@ -1822,7 +1818,7 @@ async function aiAsk(question){
       body:JSON.stringify({model:"deepseek-chat",max_tokens:700,temperature:0.3,
         messages:[{role:"system",content:AI_SYS},{role:"user",content:prompt}]})});
     const j=await r.json();
-    if(!r.ok) throw new Error((j.error&&j.error.message)||("Erreur DeepSeek "+r.status));
+    if(!r.ok) throw new Error((j.error&&j.error.message)||("Erreur du service "+r.status));
     return j.choices[0].message.content;
   }else{
     const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",
@@ -1830,7 +1826,7 @@ async function aiAsk(question){
       body:JSON.stringify({model:"claude-sonnet-4-5",max_tokens:700,temperature:0.3,system:AI_SYS,
         messages:[{role:"user",content:prompt}]})});
     const j=await r.json();
-    if(!r.ok) throw new Error((j.error&&j.error.message)||("Erreur Claude "+r.status));
+    if(!r.ok) throw new Error((j.error&&j.error.message)||("Erreur du service "+r.status));
     return j.content.map(b=>b.text||"").join("");
   }
 }
@@ -1854,27 +1850,6 @@ $("#ai-close").onclick=()=>$("#ai-popup").classList.remove("open");
 $("#ai-gear").onclick=()=>{const el=$("#ai-settings");el.style.display=el.style.display==="none"?"block":"none";};
 $("#ai-send").onclick=()=>{const q=$("#ai-question").value.trim(); if(q)aiRun(q);};
 document.querySelectorAll(".ai-quick").forEach(b=>b.onclick=()=>aiRun(b.dataset.q));
-$("#ai-scan-btn").onclick=async()=>{
-  const f=$("#ai-scan-file").files[0], st=$("#ai-scan-status"), out=$("#ai-scan-result");
-  const key=($("#ai-key-anthropic").value||"").trim();
-  if(!f){st.textContent="Choisissez d'abord une image de facture.";return;}
-  if(!key){st.textContent="Collez d'abord votre clé Claude ci-dessus.";return;}
-  st.textContent="Lecture en cours…"; out.textContent="";
-  try{
-    const b64=await new Promise((res,rej)=>{const rd=new FileReader();
-      rd.onload=()=>res(String(rd.result).split(",")[1]); rd.onerror=rej; rd.readAsDataURL(f);});
-    const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",
-      headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-      body:JSON.stringify({model:"claude-sonnet-4-5",max_tokens:900,temperature:0,
-        messages:[{role:"user",content:[
-          {type:"image",source:{type:"base64",media_type:f.type||"image/png",data:b64}},
-          {type:"text",text:"Lis cette facture électrique moyenne tension. Donne uniquement, ligne par ligne : mois, kWh heures de pointe (HP), kWh heures pleines (HPL), kWh heures creuses (HC), énergie réactive Q en kVArh, puissance maximale IM en kW, cos φ imprimé, puissance souscrite PS en kVA, prime fixe Pf. Si une valeur est illisible, écris ? à sa place. N'invente rien."}]}]})});
-    const j=await r.json();
-    if(!r.ok) throw new Error((j.error&&j.error.message)||("Erreur Claude "+r.status));
-    out.textContent=j.content.map(b=>b.text||"").join("")+"\n\nVérifiez ces valeurs, puis saisissez-les dans « 06 Données et contrat ».";
-    st.textContent="";
-  }catch(e){ st.textContent=""; out.textContent="Erreur : "+e.message; }
-};
 </script>
 </body>
 </html>
