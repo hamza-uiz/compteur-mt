@@ -161,7 +161,6 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
     <button data-view="compensation"><span class="no">05</span>Compensation</button>
     <button data-view="donnees"><span class="no">06</span>Données et contrat</button>
     <button data-view="rapport"><span class="no">07</span>Rapport</button>
-    <button data-view="assistant"><span class="no">08</span>Assistant IA</button>
   </nav>
   <div class="side-foot">
     <button class="primary" id="btn-import">Importer des données</button>
@@ -349,41 +348,52 @@ footer{padding:14px 26px;color:var(--dim);font-size:12.5px;border-top:1px solid 
     <div class="card"><div id="report"></div></div>
   </section>
 
-  <!-- ASSISTANT IA -->
-  <section class="view" id="view-assistant">
-    <div class="card"><h2>Assistant IA — vos clés, vos crédits</h2>
-      <p class="small">Les calculs restent faits par le moteur de l'application. L'IA explique et rédige à partir des résultats calculés, sans inventer de chiffres. Aucun appel n'est envoyé sans votre clic. Vos clés restent dans ce navigateur (stockage local), jamais dans le code ni sur GitHub.</p>
-      <div class="controls">
-        <label>Fournisseur<span class="row"><select id="ai-provider" style="font-size:16px;padding:6px">
-          <option value="deepseek">DeepSeek — explications (le moins cher)</option>
-          <option value="anthropic">Claude — rédaction et factures scannées</option>
-        </select></span></label>
-        <label>Clé DeepSeek<span class="row"><input type="password" id="ai-key-deepseek" placeholder="sk-..." style="width:260px"></span></label>
-        <label>Clé Claude (Anthropic)<span class="row"><input type="password" id="ai-key-anthropic" placeholder="sk-ant-..." style="width:260px"></span></label>
-      </div>
-      <p class="small">Collez chaque clé une seule fois : elle est mémorisée dans ce navigateur. Pour l'effacer, videz le champ.</p>
-    </div>
-    <div class="card"><h2>Actions rapides</h2>
-      <p>
-        <button class="ai-quick" data-q="Explique pourquoi le mois le plus cher coûte autant, avec les chiffres du résumé.">Pourquoi ce mois est cher ?</button>
-        <button class="ai-quick" data-q="Rédige en français le paragraphe des recommandations pour le rapport, à partir des recommandations calculées.">Rédiger les recommandations</button>
-        <button class="ai-quick" data-q="Compare les deux premières recommandations : laquelle faire en premier et pourquoi, avec gain, investissement et retour.">Comparer les décisions</button>
-        <button class="ai-quick" data-q="Prépare la réponse orale si le professeur demande pourquoi le seuil est 0,8 ici et 0,9 dans le cours.">Réponse au professeur (seuil)</button>
-      </p>
-      <label style="display:block;margin-top:10px">Votre question
-        <textarea id="ai-question" rows="3" style="width:100%" placeholder="Ex. : que se passe-t-il si je baisse la PS à 764 kVA ?"></textarea></label>
-      <p style="margin-top:10px"><button class="primary" id="ai-send">Demander à l'assistant</button>
-      <span class="small" id="ai-status"></span></p>
-      <div id="ai-answer" style="white-space:pre-wrap;line-height:1.7;margin-top:12px"></div>
-    </div>
-    <div class="card"><h2>Lire une facture scannée (Claude)</h2>
-      <p class="small">Pour une facture en image ou PDF scanné que l'import normal ne lit pas. Claude lit les valeurs, vous vérifiez avant application. Coût approximatif : 0,01 à 0,03 $ par page.</p>
-      <p><input type="file" id="ai-scan-file" accept="image/*"> <button id="ai-scan-btn">Lire avec Claude</button>
-      <span class="small" id="ai-scan-status"></span></p>
-      <div id="ai-scan-result" style="white-space:pre-wrap;line-height:1.7"></div>
-    </div>
-  </section>
 </div></div>
+
+
+<!-- Assistant IA : bouton flottant + popup -->
+<style>
+#ai-fab{position:fixed;right:18px;bottom:18px;z-index:999;width:54px;height:54px;border-radius:50%;border:none;background:#1F4E79;color:#fff;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#ai-fab:hover{background:#2a6396}
+#ai-popup{position:fixed;right:18px;bottom:84px;z-index:999;width:min(400px,calc(100vw - 36px));max-height:78vh;overflow:auto;background:#fff;border:1px solid #B4C6E7;border-radius:12px;box-shadow:0 10px 34px rgba(0,0,0,.3);padding:16px;display:none}
+#ai-popup.open{display:block}
+#ai-popup h3{margin:0 0 8px;color:#1F4E79;font-size:16px}
+#ai-popup label{display:block;font-size:13px;margin:10px 0 4px;color:#333}
+#ai-popup input,#ai-popup select,#ai-popup textarea{width:100%;box-sizing:border-box;padding:7px;border:1px solid #B4C6E7;border-radius:6px;font-size:14px}
+#ai-popup .ai-quick{display:block;width:100%;text-align:left;margin:6px 0;padding:8px 10px;border:1px solid #B4C6E7;border-radius:8px;background:#EEF4FB;cursor:pointer;font-size:14px}
+#ai-popup .ai-quick:hover{background:#dce9f7}
+#ai-close{float:right;border:none;background:none;font-size:18px;cursor:pointer;color:#666}
+#ai-answer,#ai-scan-result{white-space:pre-wrap;line-height:1.65;font-size:14px;margin-top:10px}
+@media print{#ai-fab,#ai-popup{display:none!important}}
+</style>
+<button id="ai-fab" title="Assistant IA">IA</button>
+<div id="ai-popup">
+  <button id="ai-close" title="Fermer">✕</button>
+  <h3>Assistant IA</h3>
+  <p class="small">Explications et rédaction à partir de vos résultats calculés. Aucun appel sans votre clic. Clés gardées dans ce navigateur uniquement.</p>
+  <label>Fournisseur</label>
+  <select id="ai-provider">
+    <option value="deepseek">DeepSeek — explications (le moins cher)</option>
+    <option value="anthropic">Claude — rédaction et factures scannées</option>
+  </select>
+  <label>Clé DeepSeek</label>
+  <input type="password" id="ai-key-deepseek" placeholder="sk-...">
+  <label>Clé Claude (Anthropic)</label>
+  <input type="password" id="ai-key-anthropic" placeholder="sk-ant-...">
+  <label>Actions rapides</label>
+  <button class="ai-quick" data-q="Explique pourquoi le mois le plus cher coûte autant, avec les chiffres du résumé.">Pourquoi ce mois est cher ?</button>
+  <button class="ai-quick" data-q="Rédige en français le paragraphe des recommandations pour le rapport, à partir des recommandations calculées.">Rédiger les recommandations</button>
+  <button class="ai-quick" data-q="Compare les deux premières recommandations : laquelle faire en premier et pourquoi, avec gain, investissement et retour.">Comparer les décisions</button>
+  <button class="ai-quick" data-q="Prépare la réponse orale si le professeur demande pourquoi le seuil est 0,8 ici et 0,9 dans le cours.">Réponse au professeur (seuil)</button>
+  <label>Votre question</label>
+  <textarea id="ai-question" rows="3" placeholder="Ex. : que se passe-t-il si je baisse la PS à 764 kVA ?"></textarea>
+  <p style="margin-top:10px"><button class="primary" id="ai-send">Demander</button> <span class="small" id="ai-status"></span></p>
+  <div id="ai-answer"></div>
+  <label style="margin-top:16px">Facture scannée (image, lue par Claude)</label>
+  <input type="file" id="ai-scan-file" accept="image/*">
+  <p style="margin-top:8px"><button id="ai-scan-btn">Lire avec Claude</button> <span class="small" id="ai-scan-status"></span></p>
+  <div id="ai-scan-result"></div>
+</div>
 
 <footer>
   RC = Σ prix × consommation · RP = Pf/12 × PS · RDPS = 1,5 × Pf/12 × (PA − PS) · Majoration = 2 × (seuil − cos φ) × base · PA = IM / cos φ · Batterie : Qc = P × (tan φ1 − tan φ2), dimensionnée sur le mois de Qc maximal
@@ -1675,7 +1685,7 @@ function handleFile(file){
 $("#main-tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
   document.querySelectorAll("#main-tabs button").forEach(x=>x.classList.toggle("on",x===b));
   document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="view-"+b.dataset.view));
-  const PT={apercu:["Aperçu","Décisions classées par gain, alertes et simulation"],facture:["Facture","Reconstitution mois par mois et inspecteur"],optimisation:["Optimisation","Puissance souscrite optimale et sensibilité"],compensation:["Compensation","Batterie de condensateurs et dimensionnement"],donnees:["Données et contrat","Import, relevés mensuels et paramètres"],recommandations:["Recommandations","Actions classées par gain, investissement et délai de retour"],rapport:["Rapport","Synthèse imprimable de l'analyse"],assistant:["Assistant IA","Explications et rédaction à partir de vos résultats calculés"]};
+  const PT={apercu:["Aperçu","Décisions classées par gain, alertes et simulation"],facture:["Facture","Reconstitution mois par mois et inspecteur"],optimisation:["Optimisation","Puissance souscrite optimale et sensibilité"],compensation:["Compensation","Batterie de condensateurs et dimensionnement"],donnees:["Données et contrat","Import, relevés mensuels et paramètres"],recommandations:["Recommandations","Actions classées par gain, investissement et délai de retour"],rapport:["Rapport","Synthèse imprimable de l'analyse"]};
   $("#page-title").textContent=PT[b.dataset.view][0];$("#page-sub").textContent=PT[b.dataset.view][1];
   drawCharts();});
 $("#chart-tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
@@ -1837,6 +1847,9 @@ async function aiRun(q){
   try{ out.textContent=await aiAsk(q); st.textContent=""; }
   catch(e){ st.textContent=""; out.textContent="Erreur : "+e.message; }
 }
+
+$("#ai-fab").onclick=()=>$("#ai-popup").classList.toggle("open");
+$("#ai-close").onclick=()=>$("#ai-popup").classList.remove("open");
 $("#ai-send").onclick=()=>{const q=$("#ai-question").value.trim(); if(q)aiRun(q);};
 document.querySelectorAll(".ai-quick").forEach(b=>b.onclick=()=>aiRun(b.dataset.q));
 $("#ai-scan-btn").onclick=async()=>{
