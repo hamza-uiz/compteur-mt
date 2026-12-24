@@ -449,7 +449,7 @@ footer{padding:16px 30px;color:var(--dim);font-size:12.5px;border-top:1px solid 
 <button id="ai-fab" title="Aide"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 4.6L18.5 9l-4.6 1.4L12 15l-1.9-4.6L5.5 9l4.6-1.4z" fill="#fff" stroke="none"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z" fill="#fff" stroke="none"/></svg></button>
 <div id="ai-popup">
   <button id="ai-close" title="Fermer">✕</button>
-  <h3>Aide <button id="ai-gear" title="Réglages" style="border:none;background:none;cursor:pointer;font-size:15px;color:#888">⚙</button></h3>
+  <h3>Aide <button id="ai-gear" title="Réglages" style="display:none">⚙</button></h3>
   <div id="ai-settings" style="display:none">
   <label>Service</label>
   <select id="ai-provider">
@@ -1882,11 +1882,12 @@ function aiContext(){
   lines.push("Site : "+S.site+" ; PS testée "+S.ps+" kVA ; PS contrat "+c.ps+" kVA ; Pf "+c.pf+" DH/kVA/an ; seuil cos φ "+c.seuil+" ; bonification "+(c.bonification?"activée":"non")+" ; cos φ cible "+S.target);
   lines.push("Prix DH/kWh : HP "+c.price_hp+" HPL "+c.price_hpl+" HC "+c.price_hc);
   lines.push("Année : "+Math.round(d.totalP)+" kWh ; cos φ annuel "+d.cosYear.toFixed(3)+" ; TTC "+Math.round(d.tot.ttc)+" DH ; prix moyen "+d.prixMoyen.toFixed(4)+" DH/kWh");
+  lines.push("Totaux annuels : RC "+Math.round(d.tot.rc)+" DH ; RP "+Math.round(d.tot.rp)+" DH ; RDPS "+Math.round(d.tot.rdps)+" DH ; majoration "+Math.round(d.tot.maj)+" DH ; HT "+Math.round(d.tot.ht)+" DH ; TVA "+Math.round(d.tot.tva)+" DH ; TTC "+Math.round(d.tot.ttc)+" DH");
   d.rows.forEach(r=>{ if(r.p>0) lines.push(r.name+" : "+Math.round(r.p)+" kWh, cos φ "+r.cosF.toFixed(3)+", PA "+Math.round(r.pa)+" kVA, TTC "+Math.round(r.ttc)+" DH, majoration "+Math.round(r.maj)+" DH, dépassement "+Math.max(0,Math.round(r.pa-S.ps))+" kVA"); });
   try{ buildRecs(d,c).slice(0,5).forEach((r,i)=>lines.push("Recommandation "+(i+1)+" : "+r.t+" ; gain "+Math.round(r.gain)+" DH/an ; investissement "+Math.round(r.inv||0)+" DH ; retour "+(r.retour||"—"))); }catch(e){}
   return lines.join("\n");
 }
-const AI_SYS="Tu es l'assistant d'une application d'analyse de facture électrique moyenne tension (Maroc). Réponds en français simple, court, avec les chiffres fournis uniquement. N'invente aucun chiffre absent du résumé. Si une donnée manque, dis-le. Le moteur de calcul de l'application fait foi.";
+const AI_SYS="Tu es l'aide intégrée de ce site d'analyse de facture électrique moyenne tension. Tu réponds UNIQUEMENT à partir des données de la facture importée et de ce que le site affiche ou calcule : chiffres, mois, recommandations, scénarios, paramètres du contrat, utilisation du site. N'explique aucune théorie, aucun cours, aucune notion générale, même du module : si la question demande une définition ou une explication théorique, ou si elle ne porte pas sur cette facture ou ce site, refuse en une phrase : Je réponds uniquement à partir de votre facture et de ce site. Pour une abréviation présente dans les données (RC, RP, RDPS, PS, PA), donne seulement sa valeur dans cette facture, sans définition. Réponds dans la langue de la question, simplement, court, avec les chiffres fournis uniquement. N'invente aucun chiffre absent du résumé. Le moteur de calcul du site fait foi.";
 async function aiAsk(question){
   const prov=$("#ai-provider").value;
   const prompt="Résumé calculé par l'application :\n"+aiContext()+"\n\nQuestion : "+question;
