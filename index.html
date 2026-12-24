@@ -1889,9 +1889,19 @@ function aiContext(){
 const AI_SYS="Tu es l'assistant d'une application d'analyse de facture électrique moyenne tension (Maroc). Réponds en français simple, court, avec les chiffres fournis uniquement. N'invente aucun chiffre absent du résumé. Si une donnée manque, dis-le. Le moteur de calcul de l'application fait foi.";
 async function aiAsk(question){
   const prov=$("#ai-provider").value;
-  const key=($("#ai-key-"+prov).value||"").trim();
-  if(!key) throw new Error("Ouvrez les réglages (⚙) et collez votre clé.");
   const prompt="Résumé calculé par l'application :\n"+aiContext()+"\n\nQuestion : "+question;
+  try{
+    const rw=await fetch("https://compteur-mt-relais.hamza4hadou.workers.dev/",{method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({provider:prov,system:AI_SYS,user:prompt})});
+    const jw=await rw.json();
+    if(rw.ok&&jw.text) return jw.text;
+    throw new Error(jw.error||"relais");
+  }catch(e){
+    const key=($("#ai-key-"+prov).value||"").trim();
+    if(!key) throw new Error("Service indisponible pour le moment. Réessayez dans un instant.");
+  }
+  const key=($("#ai-key-"+prov).value||"").trim();
   if(prov==="deepseek"){
     const r=await fetch("https://api.deepseek.com/chat/completions",{method:"POST",
       headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
